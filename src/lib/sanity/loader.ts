@@ -53,6 +53,8 @@ const includeDrafts = draftsVisible;
 
 interface SanityDoc {
   _id: string;
+  /** Fetched for every type — see `withUpdatedAt` below. */
+  _updatedAt?: string;
   slug?: { current?: string };
   body?: unknown[];
   [key: string]: any;
@@ -130,7 +132,7 @@ function sanityLoader(options: {
       }
 
       const filter = includeDrafts ? '' : ` && ${PUBLISHED_ONLY}`;
-      const query = `*[_type == "${type}"${filter}]{ ${projection} }`;
+      const query = `*[_type == "${type}"${filter}]{ _updatedAt, ${projection} }`;
 
       let docs: SanityDoc[];
       try {
@@ -212,9 +214,22 @@ function sanityLoader(options: {
          * published while it fails, because publishing rebuilds the live site,
          * which validates strictly and refuses it.
          */
+        /*
+         * `updatedAt` rides along on every entry, and only the collections
+         * that declare it in `content.config.ts` keep it — Zod strips it from
+         * the rest. It is the sitemap's `<lastmod>` for pages with no date of
+         * their own (a service, a discipline, a role), via `og:updated_time`
+         * in Base.astro. A real edit time, never the build time: see
+         * `lastmodOf` in astro.config.mjs for why that distinction matters.
+         */
+        const withUpdatedAt = (d: SanityDoc, draft: boolean) => ({
+          ...toData(d, draft),
+          ...(d._updatedAt ? { updatedAt: d._updatedAt } : {}),
+        });
+
         let data;
         try {
-          data = await parseData({ id: slug, data: toData(doc, isDraft) });
+          data = await parseData({ id: slug, data: withUpdatedAt(doc, isDraft) });
         } catch (error) {
           if (!previewMode) throw error;
 
@@ -224,7 +239,7 @@ function sanityLoader(options: {
             logger.warn(
               `Draft "${slug}" (${type}) is not ready — showing the published version instead. ${why}`
             );
-            data = await parseData({ id: slug, data: toData(published, false) });
+            data = await parseData({ id: slug, data: withUpdatedAt(published, false) });
           } else {
             logger.warn(`Draft "${slug}" (${type}) is not ready and has never been published — skipped. ${why}`);
             continue;
@@ -821,7 +836,7 @@ export const sanityWorkCategories = (): Loader =>
     type: 'workCategory',
     hasBody: false,
     projection: `
-      _id, slug, title, shortName, blurb, intro, tint, image, video, order,
+      _id, slug, title, shortName, blurb, intro, about, tint, image, video, order,
       "services": services[]->slug.current, seoTitle, seoDescription, ogImage, noindex, canonicalUrl
     `,
     toData: (doc, isDraft) => ({
@@ -829,6 +844,7 @@ export const sanityWorkCategories = (): Loader =>
       shortName: doc.shortName,
       blurb: doc.blurb,
       intro: doc.intro,
+      ...(doc.about?.trim() ? { about: doc.about } : {}),
       tint: doc.tint,
       /* Optional. Omitted rather than null — see the note on the service
          hero above. */

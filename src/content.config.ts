@@ -124,6 +124,17 @@ const line = (...names: string[]) =>
  */
 const safeHref = z.string().refine(isSafeHref, { message: UNSAFE_HREF_MESSAGE });
 
+/**
+ * Sanity's `_updatedAt`, set by the loader on every entry. Declared only on
+ * the collections that build a page with no date of its own — a service, a
+ * discipline, a role, a case study — and on the FAQs and pieces those pages
+ * are made from, so an edit to one of THOSE moves the page's date too.
+ *
+ * It becomes the sitemap's `<lastmod>` (see `lastmodOf` in astro.config.mjs).
+ * Optional because a type with it missing should lose a hint, not a build.
+ */
+const updatedAt = z.string().optional();
+
 /** A six-digit hex colour, or blank to mean "leave the stylesheet alone". */
 const hexColour = z
   .string()
@@ -251,6 +262,7 @@ const blog = defineCollection({
 const caseStudies = defineCollection({
   loader: sanityCaseStudies(),
   schema: z.object({
+    updatedAt,
     title: z.string(),
     /** One line. Used on cards and as the meta description. See the note on
         the blog collection's `description` for why 300 and not 160. */
@@ -306,6 +318,7 @@ const caseStudies = defineCollection({
 const roles = defineCollection({
   loader: sanityRoles(),
   schema: z.object({
+    updatedAt,
     /** The job title as it would appear on a contract. */
     title: z.string(),
     /** Constrained to the list in config/disciplines.ts. */
@@ -490,6 +503,7 @@ const artwork = defineCollection({
 const pieces = defineCollection({
   loader: sanityPieces(),
   schema: z.object({
+    updatedAt,
     title: z.string(),
     category: z.string(),
     /** One line: what it is, not how good it looks. Optional — the tile
@@ -629,6 +643,7 @@ const milestones = defineCollection({
 const faqs = defineCollection({
   loader: sanityFaqs(),
   schema: z.object({
+    updatedAt,
     scope: z.string(),
     question: z.string(),
     answer: z.string(),
@@ -854,6 +869,7 @@ const titleBodyEntry = z.object({
 const servicesCollection = defineCollection({
   loader: sanityServices(),
   schema: z.object({
+    updatedAt,
     title: z.string().min(1),
     label: z.string().min(1),
     shortName: z.string().min(1),
@@ -1043,10 +1059,15 @@ const postCategories = defineCollection({
 const workCategories = defineCollection({
   loader: sanityWorkCategories(),
   schema: z.object({
+    updatedAt,
     title: z.string().min(1),
     shortName: z.string().min(1),
     blurb: z.string().min(1),
     intro: z.string().min(1),
+    /* Longer copy under the gallery. Optional: a discipline without it renders
+       exactly as before. Plain text, paragraphs split on blank lines, set with
+       textContent — never markup (see the CSP note in CLAUDE.md). */
+    about: z.string().max(3000).optional(),
     tint: z.string(),
     /* The tile picture. Optional, on the discipline for the same reason the
        service hero is on the service — see there. */

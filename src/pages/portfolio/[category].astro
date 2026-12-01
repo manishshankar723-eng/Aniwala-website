@@ -13,6 +13,7 @@ import { getUiCopy } from '../../lib/studio';
 import { heroArtwork } from '../../lib/artwork';
 import { shareCard } from '../../lib/sanity/client';
 import { fill } from '../../lib/copy';
+import { latest } from '../../lib/lastmod';
 
 /**
  * One page per discipline.
@@ -40,6 +41,33 @@ const pieces = await piecesIn(category.slug);
    the cross-link instead of rendering `undefined` into the page. */
 const related: Service[] = await servicesBySlugs(category.services);
 
+/*
+ * AN EMPTY DISCIPLINE IS NOT INDEXED, and comes back on its own.
+ *
+ * The route has to exist — the homepage tiles link here whether or not there
+ * is work yet (see the note on getStaticPaths). But a page whose gallery is
+ * the "nothing published yet" panel is, to a search engine, a soft 404 wearing
+ * a template: Search Console reported /portfolio/motion-graphics/ as "Crawled
+ * - currently not indexed" with about 40 words of its own, and three of six
+ * disciplines were in that state. Asking Google to index them spends its
+ * attention on the site's thinnest pages.
+ *
+ * `follow`, so the road through the page survives. And `pieces.length`, not a
+ * Studio checkbox: the first published piece makes the page indexable again
+ * and puts it back in the sitemap (whose filter reads this same tag), with
+ * nobody having to remember to untick anything.
+ */
+const hideEmpty = pieces.length === 0;
+
+/* The discipline AND its pieces — publishing a piece re-dates the page. */
+const modifiedTime = latest(category.updatedAt, ...pieces.map((p) => p.updatedAt));
+
+/* Plain text, split on blank lines and set as text — never markup. */
+const about = (category.about ?? '')
+  .split(/\n\s*\n/)
+  .map((p) => p.trim())
+  .filter(Boolean);
+
 const ownCount = pieces.filter((p) => p.kind === 'Studio project').length;
 const allOwn = pieces.length > 0 && ownCount === pieces.length;
 
@@ -58,7 +86,9 @@ const ogImage = shareCard(category.ogImage, category.image);
   description={category.seoDescription ?? category.intro}
   canonical={category.canonicalUrl ?? `/portfolio/${category.slug}/`}
   ogImage={ogImage}
-  noindex={category.noindex}
+  noindex={category.noindex || hideEmpty}
+  follow={hideEmpty}
+  modifiedTime={modifiedTime}
   hero="page"
 >
   <main id="main">
@@ -107,6 +137,21 @@ const ogImage = shareCard(category.ogImage, category.image);
         )
       }
     </section>
+
+    {/* The words a search engine reads. A gallery is pictures, and six
+        discipline pages sharing one template had about forty words each of
+        their own — near-duplicates to a crawler. */}
+    {
+      about.length > 0 && (
+        <section class="section section--bordered" id="about">
+          <div class="about" data-reveal>
+            {about.map((para) => (
+              <p>{para}</p>
+            ))}
+          </div>
+        </section>
+      )
+    }
 
     {/* A craft and a service are not the same thing — you hire 3D art and
         animation to get a character. This is the bridge from liking a tile to
@@ -236,6 +281,23 @@ const ogImage = shareCard(category.ogImage, category.image);
     .grid > :global(.piece--span-full) {
       grid-column: span 6;
     }
+  }
+
+  /* --- About ------------------------------------------------------------ */
+  .about {
+    max-width: 68ch;
+  }
+  .about p {
+    margin: 0 0 1.1em;
+    font-size: calc(1.05rem * var(--type-body-scale, 1));
+    line-height: 1.75;
+    color: var(--color-ink-muted);
+  }
+  .about p:first-child {
+    color: var(--color-ink);
+  }
+  .about p:last-child {
+    margin-bottom: 0;
   }
 
   /* --- Related services -------------------------------------------------- */

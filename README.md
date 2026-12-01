@@ -632,6 +632,33 @@ account, and whenever something here stops working.
   quota is what stops the bill if the key itself leaks.
 - **A budget alert** on the project, and the key rotated every few months.
 
+**Google for Jobs (the Indexing API)**
+
+`scripts/index-jobs.mjs` tells Google the moment a role is posted, changed or
+closed, so it reaches Google for Jobs in hours instead of waiting for a crawl.
+Run it after the deploy that publishes the change:
+`node --env-file=.env scripts/index-jobs.mjs` (`--dry` to look, `--status` to
+see what Google last heard, `--removed <url>` when a role is taken down).
+
+- **Its own Google Cloud project and service account — never the chatbot's.**
+  The API only answers an account that is an OWNER of the Search Console
+  property, and an owner can also file removals that take the whole site out
+  of Google. So: a project holding nothing but the "Web Search Indexing API",
+  one service account with NO IAM roles, and its JSON key saved OUTSIDE the
+  repo, with `GOOGLE_INDEXING_KEY_FILE` in `.env` pointing at it.
+- **That service account is an Owner of the aniwala.com property** in Search
+  Console (Settings → Users and permissions; if "Add user" offers only Full and
+  Restricted, use ⋮ → Manage property owners → Add an owner). A `403 Failed to
+  verify the URL ownership` from the script means this step is missing.
+- **Job pages only.** Google permits the API for pages with JobPosting markup
+  and nothing else; using it for a service page or a post can get the key's
+  access revoked. The script enforces this, and takes its list from the LIVE
+  sitemap rather than from the CMS.
+- **A role past its `closes` date is NOT taken down by the build.** It stays
+  listed, in the sitemap, carrying an expired `validThrough` — which Google's
+  job-posting policy treats as a stale listing. Close it in the Studio (or move
+  the date), deploy, then run the script with `--removed`.
+
 **Hostinger**
 
 - **SSH accepts a password and cannot be made key-only** on this shared plan,
