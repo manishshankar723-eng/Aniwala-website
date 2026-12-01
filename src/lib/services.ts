@@ -53,6 +53,8 @@ export interface Service {
   noindex: boolean;
   /** Set only when this page deliberately duplicates another. */
   canonicalUrl?: string;
+  /** Last edit, from Sanity. Feeds the sitemap's lastmod. */
+  updatedAt?: string;
 }
 
 const live = ({ data }: { data: { draft: boolean } }) => previewMode || !data.draft;

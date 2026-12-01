@@ -73,12 +73,15 @@ const readPage = (pageUrl) => {
 const isNoindex = (pageUrl) => /<meta name="robots" content="noindex/.test(readPage(pageUrl));
 
 /**
- * `<lastmod>` for a blog post, off the same built HTML.
+ * `<lastmod>`, off the same built HTML.
  *
  * Without it Google cannot tell from the sitemap which URL is new, so a
- * freshly published post waits for Google's own schedule to be noticed. The
- * post page already prints `article:modified_time` (updatedDate, else
- * pubDate), so this reads that rather than asking the CMS a second time.
+ * freshly published post waits for Google's own schedule to be noticed. A
+ * post prints `article:modified_time` (updatedDate, else pubDate); a service,
+ * discipline, role or case study prints `og:updated_time` — the newest
+ * Sanity `_updatedAt` among the documents the page is built from, so a
+ * rewritten FAQ re-dates its service page. This reads whichever is there
+ * rather than asking the CMS a second time.
  *
  * Pages WITHOUT a real date get no lastmod at all — deliberately not the
  * build time. Every deploy would then claim every page changed, and Google
@@ -87,7 +90,7 @@ const isNoindex = (pageUrl) => /<meta name="robots" content="noindex/.test(readP
  * @param {string} pageUrl
  */
 const lastmodOf = (pageUrl) =>
-  /<meta property="article:modified_time" content="([^"]+)"/.exec(readPage(pageUrl))?.[1];
+  /<meta property="(?:article:modified_time|og:updated_time)" content="([^"]+)"/.exec(readPage(pageUrl))?.[1];
 
 // https://astro.build/config
 export default defineConfig({

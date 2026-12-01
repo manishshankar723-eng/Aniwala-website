@@ -17,6 +17,8 @@ export interface WorkCategory {
   shortName: string;
   blurb: string;
   intro: string;
+  /** Longer copy under the gallery, paragraphs split on blank lines. */
+  about?: string;
   tint: string;
   /** Tile picture, or undefined — the tile falls back to `tint`. */
   image?: SanityImage;
@@ -33,6 +35,8 @@ export interface WorkCategory {
   noindex: boolean;
   /** Set only when this page deliberately duplicates another. */
   canonicalUrl?: string;
+  /** Last edit, from Sanity. Feeds the sitemap's lastmod. */
+  updatedAt?: string;
 }
 
 const live = ({ data }: { data: { draft: boolean } }) => previewMode || !data.draft;

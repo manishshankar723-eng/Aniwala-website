@@ -509,6 +509,12 @@ const ogImage = ogImageProp ?? new URL('/og-default.jpg', Astro.site).href;
     {ogType === 'article' && modifiedTime && (
       <meta property="article:modified_time" content={modifiedTime} />
     )}
+    {/* The same fact for a page that is not an article — a service, a
+        discipline, a role. `lastmodOf` in astro.config.mjs reads either one
+        into the sitemap. Only ever a real edit time from the CMS. */}
+    {ogType !== 'article' && modifiedTime && !hideFromSearch && (
+      <meta property="og:updated_time" content={modifiedTime} />
+    )}
     <meta property="og:site_name" content={ui.siteName} />
     <meta property="og:locale" content="en_IN" />
     <meta property="og:title" content={title} />

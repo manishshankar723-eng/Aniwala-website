@@ -37,6 +37,8 @@ export interface Piece {
   /** How much of the row this tile takes, in sixths. */
   span: 'third' | 'half' | 'twoThirds' | 'full';
   wide?: boolean;
+  /** Last edit, from Sanity. Moves its discipline page's lastmod. */
+  updatedAt?: string;
 }
 
 /**
@@ -114,6 +116,7 @@ const flatten = (entry: CollectionEntry<'pieces'>): Piece => {
     year: entry.data.year,
     tools: entry.data.tools,
     tint: entry.data.tint,
+    updatedAt: entry.data.updatedAt,
     video: resolveVideo(entry.data.video),
     /*
      * QUALITY 92, not the 80 every other image on the site gets.

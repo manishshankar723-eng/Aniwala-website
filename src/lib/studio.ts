@@ -22,6 +22,7 @@
 import { getCollection, getEntry } from 'astro:content';
 import { imageUrl, iconUrl, isSvgAsset, previewMode, type SanityImage } from './sanity/client';
 import type { SocialIcon } from '../config/contact';
+import { latest } from './lastmod';
 import { TYPE_ROLES, fontStack } from '../config/fonts';
 import { CHAT_OVERRIDE, SUPABASE_URL, TURNSTILE_SITE_KEY } from '../config/site';
 import {
@@ -426,6 +427,12 @@ export async function getFaqs(scope: string): Promise<Faq[]> {
     .filter((e) => e.data.scope === scope)
     .sort(byOrder)
     .map((e) => ({ q: e.data.question, a: e.data.answer }));
+}
+
+/** When the newest FAQ in a scope was edited — part of its page's lastmod. */
+export async function faqsUpdatedAt(scope: string): Promise<string | undefined> {
+  const entries = await getCollection('faqs', live);
+  return latest(...entries.filter((e) => e.data.scope === scope).map((e) => e.data.updatedAt));
 }
 
 /* ------------------------------------------------------------------ */

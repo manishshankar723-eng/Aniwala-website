@@ -2,7 +2,8 @@
 import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import { heroArtwork } from '../../lib/artwork';
-import { getFaqs, getUiCopy, getContactDetails } from '../../lib/studio';
+import { getFaqs, faqsUpdatedAt, getUiCopy, getContactDetails } from '../../lib/studio';
+import { latest } from '../../lib/lastmod';
 import { shareCard } from '../../lib/sanity/client';
 import { fill, ldJson } from '../../lib/copy';
 import Faq from '../../components/Faq.astro';
@@ -102,6 +103,10 @@ const heroArt = await heroArtwork(service.hero);
 
 /* FAQs moved to the CMS — they are the most-edited copy on a service page. */
 const faqs = await getFaqs(`service:${service.slug}`);
+
+/* The page is the service AND its FAQs, so either one being edited re-dates
+   it in the sitemap. See `lib/lastmod.ts`. */
+const modifiedTime = latest(service.updatedAt, await faqsUpdatedAt(`service:${service.slug}`));
 ---
 
 <Base
@@ -110,6 +115,7 @@ const faqs = await getFaqs(`service:${service.slug}`);
   canonical={service.canonicalUrl ?? `/services/${service.slug}/`}
   ogImage={ogImage}
   noindex={service.noindex}
+  modifiedTime={modifiedTime}
   hero="page"
 >
   <main id="main">

@@ -71,6 +71,24 @@ export default defineType({
       description: 'One or two sentences at the top of the discipline page.',
       validation: (Rule) => Rule.required(),
     }),
+    /*
+     * THE WORDS A SEARCH ENGINE READS on this page. A gallery is pictures, and
+     * with only the Intro above, Search Console found about forty words on each
+     * discipline page that were not shared with the other five — and declined
+     * to index them. This is the fix, so it is about substance: what the work
+     * is for, what is delivered, how it is made. Plain text on purpose; the
+     * site sets it as text and never as markup.
+     */
+    defineField({
+      name: 'about',
+      title: 'About this work',
+      type: 'text',
+      rows: 10,
+      group: 'main',
+      description:
+        'Optional. Two to four short paragraphs shown under the gallery — what this work is for, who it is made for, what is delivered and how. Separate paragraphs with a blank line. Aim for 150–250 words of specifics; search engines judge this page by these words, not its pictures.',
+      validation: (Rule) => Rule.max(3000),
+    }),
     defineField({
       name: 'tint',
       title: 'Tint',
