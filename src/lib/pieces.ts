@@ -32,6 +32,8 @@ export interface Piece {
   /** Width ÷ height of the image as served (crop applied). The tile takes
       this shape, so the picture fills it with nothing cut. */
   ratio?: number;
+  /** The Studio hotspot as an object-position ("62.0% 18.5%"), or undefined. */
+  focus?: string;
   /** How to play this piece's video, or undefined for a still. */
   video?: PieceVideo;
   caseStudy?: string;
@@ -129,6 +131,21 @@ function deliveredRatio(img: SanityImage | undefined): number | undefined {
   return w > 0 && h > 0 ? w / h : undefined;
 }
 
+/**
+ * The Studio hotspot as a CSS `object-position`, or undefined for the centre.
+ *
+ * A fixed tile set to "Fill" crops whatever does not fit, and without this the
+ * crop always kept the dead centre — on a character sheet that meant heads
+ * cut off. The hotspot is the editor's "keep this in view", and the browser
+ * honours it through object-position. A justified tile is the picture's own
+ * shape and is never cropped, so it does not need one.
+ */
+function focusOf(img: SanityImage | undefined): string | undefined {
+  const h = (img as { hotspot?: { x?: unknown; y?: unknown } } | undefined)?.hotspot;
+  const ok = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
+  return h && ok(h.x) && ok(h.y) ? `${(h.x * 100).toFixed(1)}% ${(h.y * 100).toFixed(1)}%` : undefined;
+}
+
 const flatten = (entry: CollectionEntry<'pieces'>): Piece => {
   const cover = entry.data.image as (SanityImage & { alt?: string }) | undefined;
 
@@ -166,6 +183,7 @@ const flatten = (entry: CollectionEntry<'pieces'>): Piece => {
       : undefined,
     imageAlt: cover?.alt,
     ratio: cover?.asset ? deliveredRatio(cover) : undefined,
+    focus: focusOf(cover),
     caseStudy: entry.data.caseStudy,
     fit: entry.data.fit,
     layoutMode: entry.data.layoutMode,
