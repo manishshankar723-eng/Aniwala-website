@@ -10,16 +10,18 @@
  * continuous strip, and it switches by itself when that quote is published.
  *
  * NOTHING MOVES FOR ANYONE WHO CANNOT STOP IT. WCAG 2.2.2 requires a way to
- * pause anything that moves on its own for more than five seconds, so the
- * strip only moves where pausing it is free:
+ * pause anything that moves on its own for more than five seconds, so every
+ * kind of visitor has one:
  *   - a MOUSE pauses it by hovering, which is also how anybody reads a card;
  *   - a KEYBOARD pauses it by arriving — `:focus-within` stops the track the
  *     moment the Pause button takes focus, and the button is visible only
  *     while it has keyboard focus, so mouse users never see a control they
  *     do not need;
- *   - TOUCH gets no motion at all. `(hover: none)` catches tablets and touch
- *     laptops as well as phones, and they get a swipe row that moves only
- *     when a finger moves it — the same row the narrow layout uses;
+ *   - TOUCH (`hover: none` — phones, tablets, touch laptops) moves too, by
+ *     Ishan's choice on 2 December 2026. A finger on the strip stops it
+ *     until two seconds after it lifts; there is deliberately no visible
+ *     Pause button on touch (see the note in the CSS). It was a swipe row
+ *     before that; going back to one is a CSS-only change;
  *   - REDUCED MOTION gets the static grid, killed by name in CSS (see the
  *     same note in Marquee.astro on why the global clamp is not enough).
  *
@@ -136,6 +138,31 @@ const monogram = (name: string) =>
     const label = button.querySelector('.tq-pause-label');
     if (label) label.textContent = paused ? 'Play' : 'Pause';
   });
+
+  /*
+   * A FINGER ON THE STRIP STOPS IT, and it stays stopped while the finger is
+   * down — then resumes TOUCH_RESUME_MS after it lifts, long enough to finish
+   * the sentence being read. Pointer events, touch only: a mouse already
+   * pauses it by hovering (and touch cannot use `:hover`, which sticks after
+   * a tap and would freeze the strip for good — see the CSS). Delegated for
+   * the same reason as the click handler above.
+   */
+  const TOUCH_RESUME_MS = 2000;
+  const resumeTimers = new WeakMap<Element, number>();
+  const hold = (event: PointerEvent, on: boolean) => {
+    if (event.pointerType !== 'touch') return;
+    const strip = (event.target as Element | null)?.closest('[data-tq]');
+    if (!strip) return;
+    window.clearTimeout(resumeTimers.get(strip));
+    if (on) {
+      strip.classList.add('is-held');
+    } else {
+      resumeTimers.set(strip, window.setTimeout(() => strip.classList.remove('is-held'), TOUCH_RESUME_MS));
+    }
+  };
+  document.addEventListener('pointerdown', (e) => hold(e, true), { passive: true });
+  document.addEventListener('pointerup', (e) => hold(e, false), { passive: true });
+  document.addEventListener('pointercancel', (e) => hold(e, false), { passive: true });
 </script>
 
 <style>
@@ -265,10 +292,18 @@ const monogram = (name: string) =>
   .tq-item .quote {
     width: 100%;
   }
-  .tq:hover .tq-track,
   .tq:focus-within .tq-track,
-  .tq.is-paused .tq-track {
+  .tq.is-paused .tq-track,
+  .tq.is-held .tq-track {
     animation-play-state: paused;
+  }
+  /* Hover pauses for a MOUSE only. On touch, `:hover` sticks after a tap
+     until the next tap elsewhere, which would freeze the strip; touch has
+     `is-held` (the script) instead. */
+  @media (hover: hover) {
+    .tq:hover .tq-track {
+      animation-play-state: paused;
+    }
   }
   @keyframes tq-scroll {
     to {
@@ -321,32 +356,28 @@ const monogram = (name: string) =>
     border-bottom: 0.38rem solid transparent;
   }
 
-  /* --- Touch and narrow screens: a swipe row, moved only by a finger ---------- */
-  @media (max-width: 699px), (hover: none) {
-    .tq-viewport {
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      scrollbar-width: none;
-      mask-image: none;
-      /* Bleed to the screen edge so the next card visibly peeks in. */
-      margin-right: calc(-1 * var(--gutter, 1rem));
-      scroll-padding-left: 0;
-    }
-    .tq-viewport::-webkit-scrollbar {
-      display: none;
-    }
-    .tq-track {
-      animation: none;
-    }
-    .tq-group[aria-hidden] {
-      display: none;
-    }
+  /* --- Narrow screens: the same strip, cards sized to the phone ---------------- */
+  @media (max-width: 699px) {
     .tq-item {
       width: min(82vw, 23rem);
-      scroll-snap-align: start;
     }
-    .tq-pause {
-      display: none;
+    .tq-viewport {
+      mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+    }
+  }
+
+  /* --- Touch: it moves, and a finger stops it ---------------------------------
+     Moving on a phone was Ishan's call (2 December 2026), and so was leaving
+     out a visible Pause button there: a finger on the strip is the stop
+     (`is-held`, the script). Hold-to-pause is a weaker answer to WCAG 2.2.2
+     than a button, so if an accessibility audit flags this section, the
+     visible button is the first thing to bring back — the keyboard-only one
+     above still works on a tablet with a keyboard. */
+  @media (hover: none) {
+    /* Vertical swipes still scroll the page; a sideways one does not fight
+       the animation. */
+    .tq-viewport {
+      touch-action: pan-y;
     }
     .quote:hover {
       transform: none;
