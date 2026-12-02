@@ -124,9 +124,15 @@ async function waitForToken(form: HTMLFormElement, timeoutMs = 8_000): Promise<s
 export async function submitForm(
   kind: FormKind,
   form: HTMLFormElement,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  /** An application's CV. Sent in the same request as everything else — see
+      the note on CV uploads in supabase/functions/submit. */
+  file?: File | null
 ): Promise<void> {
   if (!turnstileEnabled()) {
+    /* The direct path is an anon-key insert and has nowhere safe to put a
+       file — refusing beats silently dropping somebody's CV. */
+    if (file) throw new SupabaseError('Uploading a CV is not available right now. Please email it to us instead.');
     await insertRow(TABLE[kind], data);
     return;
   }
@@ -158,11 +164,21 @@ export async function submitForm(
 
   let res: Response;
   try {
-    res = await fetch(`${publicConfig().functionsBaseUrl}/submit`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ form: kind, token, data }),
-    });
+    const payload = JSON.stringify({ form: kind, token, data });
+    let body: BodyInit = payload;
+    const headers: Record<string, string> = {};
+    if (file) {
+      /* Multipart, and the browser writes the Content-Type itself — setting
+         it by hand would drop the boundary and the function could not parse
+         the body. */
+      const parts = new FormData();
+      parts.append('payload', payload);
+      parts.append('cv', file, 'cv.pdf');
+      body = parts;
+    } else {
+      headers['Content-Type'] = 'application/json';
+    }
+    res = await fetch(`${publicConfig().functionsBaseUrl}/submit`, { method: 'POST', headers, body });
   } finally {
     /*
      * A Turnstile token is single use. Without this reset, a submission that

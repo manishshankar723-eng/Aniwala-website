@@ -154,6 +154,65 @@ const json = (status: number, body: unknown) =>
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
 
+/**
+ * Delete uploaded CVs older than CV_RETENTION_DAYS, and clear `cv_file` on the
+ * applications that pointed at them.
+ *
+ * WHY IT LIVES IN THE BACKUP. The careers FAQ promises applications are kept
+ * for twelve months, and a promise about deletion needs something that runs
+ * whether or not anybody remembers. This function already runs every day,
+ * authorised, holding the service role — a second scheduled job would be a
+ * second secret for the same thing.
+ *
+ * WHY THE STORAGE API AND NOT `delete from storage.objects`. Deleting the row
+ * in SQL leaves the file in the underlying object store, still costing money
+ * and still being a copy of somebody's CV — the opposite of what this is for.
+ *
+ * The backup archive does not contain the files, only the path. A deleted CV
+ * is gone, which is the point.
+ */
+const CV_RETENTION_DAYS = 365;
+
+async function purgeOldCvs(supabaseUrl: string, headers: Record<string, string>): Promise<number> {
+  const cutoff = Date.now() - CV_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+  const list = async (prefix: string) => {
+    const res = await fetch(`${supabaseUrl}/storage/v1/object/list/cvs`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ prefix, limit: 1000, sortBy: { column: 'created_at', order: 'asc' } }),
+    });
+    if (!res.ok) throw new Error(`list cvs/${prefix} ${res.status} ${await res.text()}`);
+    return (await res.json()) as Array<{ name: string; id: string | null; created_at: string | null }>;
+  };
+
+  /* Top level is one folder per upload year (see `submit`). */
+  const years = (await list('')).filter((e) => e.id === null && /^\d{4}$/.test(e.name));
+  const expired: string[] = [];
+  for (const year of years) {
+    for (const f of await list(`${year.name}/`)) {
+      if (f.id && f.created_at && Date.parse(f.created_at) < cutoff) expired.push(`${year.name}/${f.name}`);
+    }
+  }
+  if (!expired.length) return 0;
+
+  const del = await fetch(`${supabaseUrl}/storage/v1/object/cvs`, {
+    method: 'DELETE',
+    headers,
+    body: JSON.stringify({ prefixes: expired }),
+  });
+  if (!del.ok) throw new Error(`delete ${del.status} ${await del.text()}`);
+
+  /* The row keeps everything else; it just stops pointing at a file that is gone. */
+  const inList = expired.map((p) => `"${p}"`).join(',');
+  const upd = await fetch(`${supabaseUrl}/rest/v1/applications?cv_file=in.(${encodeURIComponent(inList)})`, {
+    method: 'PATCH',
+    headers: { ...headers, Prefer: 'return=minimal' },
+    body: JSON.stringify({ cv_file: null }),
+  });
+  if (!upd.ok) console.error(`backup: CVs deleted but cv_file not cleared: ${upd.status}`);
+  return expired.length;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return json(405, { error: 'Method not allowed' });
@@ -250,6 +309,16 @@ Deno.serve(async (req) => {
     console.error('backup: could not measure intake pressure:', err);
   }
 
+  /* Same rule as pressure: a passenger. A failed purge is logged and retried
+     tomorrow; it never fails the backup. */
+  let cvsPurged: number | null = null;
+  try {
+    cvsPurged = await purgeOldCvs(supabaseUrl, headers);
+    if (cvsPurged) console.log(`backup: deleted ${cvsPurged} CV(s) past retention`);
+  } catch (err) {
+    console.error('backup: CV purge failed:', err);
+  }
+
   return json(200, {
     /* Stamped so a restored file can be dated without trusting its filename. */
     exported_at: new Date().toISOString(),
@@ -258,6 +327,7 @@ Deno.serve(async (req) => {
     /* Not part of the archive — see intakePressure(). Read by the workflow to
        decide whether the forms are near refusing people. */
     intake_pressure: pressure,
+    cvs_purged: cvsPurged,
     data: out,
   });
 });

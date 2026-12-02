@@ -628,19 +628,31 @@ export default defineType({
       validation: (Rule) => Rule.required(),
     }),
     defineField({
-      name: 'applyCvLabel',
-      title: 'Label — CV link',
+      name: 'applyCvFileLabel',
+      title: 'Label — CV upload',
       type: 'string',
       group: 'apply',
       validation: (Rule) => Rule.required(),
     }),
     defineField({
-      name: 'applyCvPlaceholder',
-      title: 'Placeholder — CV link',
+      name: 'applyCvFileButton',
+      title: 'Button — choose a CV file',
       type: 'string',
       group: 'apply',
       validation: (Rule) => Rule.required(),
     }),
+    defineField({
+      name: 'applyCvFileHint',
+      title: 'Hint — CV upload',
+      type: 'string',
+      group: 'apply',
+      description: 'Say PDF only and the 5 MB limit — the website enforces both, and this is where people learn them.',
+      validation: (Rule) => Rule.required(),
+    }),
+    /* The CV LINK field is gone (December 2026): one upload box is the whole
+       CV question, and a second, competing way to answer it was clutter.
+       Its three strings were cleared from the dataset in the same change —
+       do not add them back to make an unknown-field warning go away. */
     defineField({
       name: 'applyMessageLabelRole',
       title: 'Label — message, applying to a listing',
@@ -787,8 +799,15 @@ export default defineType({
       validation: (Rule) => Rule.required(),
     }),
     defineField({
-      name: 'applyErrCvUrl',
-      title: 'Error — CV link unreadable',
+      name: 'applyErrCvFileType',
+      title: 'Error — CV file is not a PDF',
+      type: 'string',
+      group: 'applyMsg',
+      validation: (Rule) => Rule.required(),
+    }),
+    defineField({
+      name: 'applyErrCvFileSize',
+      title: 'Error — CV file over 5 MB',
       type: 'string',
       group: 'applyMsg',
       validation: (Rule) => Rule.required(),

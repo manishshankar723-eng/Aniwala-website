@@ -106,17 +106,39 @@ const jobSchema = {
     name: ui.siteName,
     sameAs: 'https://aniwala.com',
   },
-  jobLocation: {
-    '@type': 'Place',
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: addressLines.slice(0, 2).join(', '),
-      addressLocality: 'Pimpri-Chinchwad',
-      addressRegion: 'Maharashtra',
-      postalCode: '411057',
-      addressCountry: 'IN',
-    },
-  },
+  /*
+   * WHERE THE WORK HAPPENS, in the shape Google for Jobs reads.
+   *
+   * A fully remote role carries no street address: Google's rule for
+   * TELECOMMUTE is that `jobLocation` is for roles with an office half, and
+   * sending both lists the job as hybrid — shown to people searching near
+   * Pune and nobody else.
+   *
+   * `applicantLocationRequirements` is REQUIRED with TELECOMMUTE and takes
+   * countries — Google has no "anywhere". The roles ARE open worldwide (the
+   * Location line says so, in words); India is listed because it is true,
+   * it is where most applicants are, and it is what Google for Jobs needs to
+   * show the listing at all. Adding countries widens where Google for Jobs
+   * shows it; it never narrows who may apply.
+   */
+  ...(role.remote
+    ? {
+        jobLocationType: 'TELECOMMUTE',
+        applicantLocationRequirements: { '@type': 'Country', name: 'India' },
+      }
+    : {
+        jobLocation: {
+          '@type': 'Place',
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress: addressLines.slice(0, 2).join(', '),
+            addressLocality: 'Pimpri-Chinchwad',
+            addressRegion: 'Maharashtra',
+            postalCode: '411057',
+            addressCountry: 'IN',
+          },
+        },
+      }),
   totalJobOpenings: role.openings,
   url: `https://aniwala.com/careers/${role.slug}/`,
 };

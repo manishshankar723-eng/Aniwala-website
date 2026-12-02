@@ -30,11 +30,14 @@ import Turnstile from './Turnstile.astro';
  * Both modes land in the same `applications` table with a `kind` column, so
  * there is one place to read and one export to take.
  *
- * NO FILE UPLOAD, deliberately. Accepting a CV would mean a public-insert
- * Storage bucket sitting behind an anon key that ships in the bundle, which is
- * an open door for anyone who finds it. Links cost the applicant nothing —
- * everyone in this industry already keeps a reel on a URL — and the offer to
- * email an attachment is right there for anyone who would rather.
+ * A CV MAY BE UPLOADED — one PDF, 5 MB — and the way it travels is the whole
+ * design. Never to a bucket the browser can write to: that needs a key the
+ * browser holds, and every key in the bundle is public, so it would be a free
+ * file host for anyone who reads the page source. The file rides in the SAME
+ * request as the application, through the Turnstile-verified `submit`
+ * function, which checks it is really a PDF and writes it to a private bucket
+ * with the service role. See supabase/functions/submit and schema.sql
+ * section 9. The link field stays, for anyone whose CV already lives online.
  */
 interface Props {
   /**
@@ -318,16 +321,48 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
           <span class="ap-hint" id="ap-portfolio-hint">{copy.applyPortfolioHint}</span>
         </label>
 
-        <label class="ap-field ap-field--wide">
-          <span class="ap-label">{copy.applyCvLabel}</span>
-          <input
-            type="url"
-            name="cv_url"
-            id="ap-cv"
-            inputmode="url"
-            placeholder={copy.applyCvPlaceholder}
-          />
-        </label>
+        <!-- THE CV: one upload box, nothing beside it. The whole box is the
+             click target (a <label> for the input) and takes a dropped file.
+             The native input stays in the tab order — visually hidden, not
+             display:none — so keyboard and screen readers still reach it; the
+             focus ring is drawn on the box. Once a file is chosen the box
+             becomes a file card with Replace and Remove. -->
+        <div class="ap-field ap-field--wide">
+          <span class="ap-label" id="ap-cvfile-label">{copy.applyCvFileLabel}</span>
+          <div class="ap-drop" id="ap-drop">
+            <input
+              type="file"
+              id="ap-cvfile"
+              class="ap-file-input"
+              accept="application/pdf,.pdf"
+              aria-labelledby="ap-cvfile-label"
+              aria-describedby="ap-cvfile-hint"
+            />
+            <label for="ap-cvfile" class="ap-drop-zone" id="ap-drop-zone">
+              <span class="ap-drop-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5" />
+                </svg>
+              </span>
+              <span class="ap-drop-title">{copy.applyCvFileButton}</span>
+              <span class="ap-drop-hint" id="ap-cvfile-hint">{copy.applyCvFileHint}</span>
+            </label>
+            <div class="ap-drop-file" id="ap-drop-file" hidden>
+              <span class="ap-drop-pdf" aria-hidden="true">PDF</span>
+              <span class="ap-drop-meta" aria-live="polite">
+                <strong id="ap-cvfile-name"></strong>
+                <span id="ap-cvfile-size"></span>
+              </span>
+              <label for="ap-cvfile" class="ap-drop-replace">Replace</label>
+              <button type="button" class="ap-drop-remove" id="ap-cvfile-clear" aria-label="Remove the chosen file">
+                <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <path d="M5 5l10 10M15 5 5 15" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
 
         <label class="ap-field ap-field--wide">
           <span class="ap-label" id="ap-message-label">
@@ -409,7 +444,8 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
         errExperience: copy.applyErrExperience,
         errPortfolio: copy.applyErrPortfolio,
         errPortfolioUrl: copy.applyErrPortfolioUrl,
-        errCvUrl: copy.applyErrCvUrl,
+        errCvFileType: copy.applyErrCvFileType,
+        errCvFileSize: copy.applyErrCvFileSize,
         errMessage: copy.applyErrMessage,
         errGeneric: copy.applyErrGeneric,
         errTooFast: copy.applyErrTooFast,
@@ -561,6 +597,74 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
       }
     };
 
+    /* ---------- CV file ----------
+       Checked here so the person hears at once, not after a captcha and an
+       upload. `submit` checks it all again, and the bucket a third time —
+       this is the courtesy, not the control. 5 MB matches both. */
+    const CV_MAX_BYTES = 5 * 1024 * 1024;
+    const fileEl = $<HTMLInputElement>('ap-cvfile');
+    const dropZone = $('ap-drop-zone');
+    const fileCard = $('ap-drop-file');
+    const fileName = $('ap-cvfile-name');
+    const fileSize = $('ap-cvfile-size');
+    const fileClear = $<HTMLButtonElement>('ap-cvfile-clear');
+    const chosenCv = (): File | null => fileEl?.files?.[0] ?? null;
+    const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+    const showFile = () => {
+      const f = chosenCv();
+      fileName.textContent = f ? f.name : '';
+      fileSize.textContent = f
+        ? f.size < 1024 * 1024
+          ? `${Math.max(1, Math.round(f.size / 1024))} KB`
+          : `${(f.size / 1024 / 1024).toFixed(1)} MB`
+        : '';
+      dropZone.hidden = Boolean(f);
+      fileCard.hidden = !f;
+    };
+    const clearFile = () => {
+      fileEl.value = '';
+      showFile();
+    };
+    /* One gate for both ways in — picking and dropping. */
+    const accept = (f: File | null) => {
+      if (f && !isPdf(f)) {
+        clearFile();
+        return fail(copy.errCvFileType, fileEl);
+      }
+      if (f && f.size > CV_MAX_BYTES) {
+        clearFile();
+        return fail(copy.errCvFileSize, fileEl);
+      }
+      clearError();
+      showFile();
+    };
+    fileEl?.addEventListener('change', () => accept(chosenCv()));
+    fileClear?.addEventListener('click', () => {
+      clearFile();
+      fileEl.focus();
+    });
+
+    /* Drag and drop. A dropped file is put INTO the input, so submitting
+       reads one place whichever way the file arrived. */
+    if (dropZone) {
+      const over = (on: boolean) => dropZone.classList.toggle('is-dragging', on);
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        over(true);
+      });
+      dropZone.addEventListener('dragleave', () => over(false));
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        over(false);
+        const f = e.dataTransfer?.files?.[0] ?? null;
+        if (!f) return;
+        const dt = new DataTransfer();
+        dt.items.add(f);
+        fileEl.files = dt.files;
+        accept(f);
+      });
+    }
+
     /* ---------- submit ---------- */
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -575,11 +679,8 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
       const message = val('ap-message');
 
       const portfolioEl = $<HTMLInputElement>('ap-portfolio');
-      const cvEl = $<HTMLInputElement>('ap-cv');
       portfolioEl.value = tidyUrl(portfolioEl.value);
-      cvEl.value = tidyUrl(cvEl.value);
       const portfolio = portfolioEl.value;
-      const cv = cvEl.value;
 
       /* Mode-specific fields first: they are at the top of the form, so an
          error there should be the one reported. */
@@ -610,7 +711,9 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
       if (!experience) return fail(copy.errExperience, $('ap-experience'));
       if (!portfolio) return fail(copy.errPortfolio, portfolioEl);
       if (!isUrl(portfolio)) return fail(copy.errPortfolioUrl, portfolioEl);
-      if (cv && !isUrl(cv)) return fail(copy.errCvUrl, cvEl);
+      const cvFile = chosenCv();
+      if (cvFile && !isPdf(cvFile)) return fail(copy.errCvFileType, fileEl);
+      if (cvFile && cvFile.size > CV_MAX_BYTES) return fail(copy.errCvFileSize, fileEl);
       if (message.length < 20) return fail(copy.errMessage, $('ap-message'));
 
       /* Bot gates. Both fail silently-ish: a real person never sees either. */
@@ -642,10 +745,9 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
           experience,
           availability: val('ap-availability') || null,
           portfolio_url: portfolio,
-          cv_url: cv || null,
           message,
           source_path: location.pathname,
-        });
+        }, cvFile);
 
         /*
          * Everything below goes into innerHTML, and every value in it came
@@ -937,6 +1039,159 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
   .ap-form .is-invalid {
     border-color: var(--color-danger);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 20%, transparent);
+  }
+
+  /* --- CV upload --------------------------------------------------------------
+     One box. Empty, it is a drop zone that invites a file; filled, it is a file
+     card. Both sit on the same ground and radius as the inputs around them so
+     the box reads as part of the form, just larger — it is the one field that
+     takes a thing rather than words. */
+  .ap-drop {
+    position: relative;
+  }
+  .ap-form .ap-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ap-drop-zone {
+    display: grid;
+    justify-items: center;
+    gap: 0.45rem;
+    padding: 1.9rem 1.25rem 1.7rem;
+    text-align: center;
+    background: color-mix(in srgb, var(--color-surface-2) 55%, var(--color-ground));
+    border: 1.5px dashed var(--color-line-strong);
+    border-radius: 0.75rem;
+    cursor: pointer;
+    transition:
+      border-color 0.18s ease,
+      background-color 0.18s ease,
+      box-shadow 0.18s ease;
+  }
+  .ap-drop-zone:hover,
+  .ap-drop-zone.is-dragging {
+    border-color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 7%, var(--color-ground));
+  }
+  .ap-drop-zone.is-dragging {
+    border-style: solid;
+  }
+  .ap-drop-zone[hidden],
+  .ap-drop-file[hidden] {
+    display: none;
+  }
+  .ap-drop-icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    margin-bottom: 0.25rem;
+    border-radius: 50%;
+    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 13%, transparent);
+    transition: transform 0.2s ease;
+  }
+  .ap-drop-zone:hover .ap-drop-icon,
+  .ap-drop-zone.is-dragging .ap-drop-icon {
+    transform: translateY(-2px);
+  }
+  .ap-drop-title {
+    font-size: calc(0.95rem * var(--type-body-scale, 1));
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .ap-drop-hint {
+    font-size: calc(0.8rem * var(--type-label-scale, 1));
+    color: var(--color-ink-faint);
+  }
+
+  .ap-drop-file {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.85rem 0.85rem 0.85rem 1rem;
+    background: var(--color-ground);
+    border: 1px solid color-mix(in srgb, var(--color-accent) 55%, var(--color-line));
+    border-radius: 0.75rem;
+  }
+  .ap-drop-pdf {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.6rem;
+    height: 3rem;
+    border-radius: 0.4rem;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+  .ap-drop-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    flex: 1;
+    min-width: 0;
+  }
+  .ap-drop-meta strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: calc(0.92rem * var(--type-body-scale, 1));
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .ap-drop-meta span {
+    font-size: calc(0.8rem * var(--type-label-scale, 1));
+    color: var(--color-ink-muted);
+  }
+  .ap-drop-replace {
+    flex: none;
+    padding: 0.45rem 0.8rem;
+    font-size: calc(0.82rem * var(--type-label-scale, 1));
+    font-weight: 600;
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    border-radius: 0.4rem;
+    cursor: pointer;
+  }
+  .ap-drop-replace:hover {
+    border-color: var(--color-accent);
+  }
+  .ap-drop-remove {
+    display: grid;
+    place-items: center;
+    flex: none;
+    /* 24px floor for a target — see Accessibility in CLAUDE.md. */
+    width: 2.25rem;
+    height: 2.25rem;
+    color: var(--color-ink-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .ap-drop-remove:hover,
+  .ap-drop-remove:focus-visible {
+    color: var(--color-ink);
+    background: var(--color-surface-2);
+  }
+
+  /* Focus lands on the hidden input; draw it on whichever face is showing. */
+  .ap-drop:has(.ap-file-input:focus-visible) .ap-drop-zone,
+  .ap-drop:has(.ap-file-input:focus-visible) .ap-drop-file {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent);
+  }
+  .ap-drop:has(.is-invalid) .ap-drop-zone {
+    border-color: var(--color-danger);
   }
 
   .ap-hint {

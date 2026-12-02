@@ -67,6 +67,50 @@ const TABLE: Record<string, string> = {
   comment: 'comments',
 };
 
+/* ------------------------------------------------------------------
+ * CV UPLOADS — an application may carry ONE PDF, and only through here.
+ *
+ * Why here and not a browser-to-bucket upload: a bucket the browser can write
+ * to needs a key the browser holds, and every key in the bundle is public. That
+ * is an open file host for anyone who reads the page source — malware, junk,
+ * a storage bill. So the file rides in the SAME request as the application,
+ * behind the same Turnstile check, and only this function (service role) ever
+ * writes to the bucket. One request, because a Turnstile token is single use:
+ * a separate "give me an upload slot" call would spend it.
+ *
+ * What is checked, before a byte is stored:
+ *   - size: 1 byte to CV_MAX_BYTES. The bucket enforces the same cap
+ *     (schema.sql section 10) — this is the friendly error, that is the wall;
+ *   - it IS a PDF: the first bytes are `%PDF-`, whatever the filename says;
+ *   - nothing active inside: scripts, launch actions, embedded files. A CV is
+ *     opened by the person about to judge the application, so it is the
+ *     moderation-email problem again (CLAUDE.md) with a file instead of a link.
+ *     Raw-byte matching misses a name hidden in a compressed object stream, so
+ *     this is a screen, not a guarantee — the email says to open CVs in the
+ *     browser's viewer, which runs no PDF scripts at all.
+ *
+ * The path is ours (`<year>/<uuid>.pdf`), never the applicant's filename, and
+ * `cv_file` is NOT in FIELDS — a caller who sets it is ignored, so nobody can
+ * point an application at somebody else's CV.
+ * ------------------------------------------------------------------ */
+const CV_BUCKET = 'cvs';
+const CV_MAX_BYTES = 5 * 1024 * 1024;
+/* Headroom over the file for the other fields and multipart framing. */
+const MAX_REQUEST_BYTES = CV_MAX_BYTES + 256 * 1024;
+const PDF_ACTIVE_CONTENT = /\/(JavaScript|JS|Launch|EmbeddedFiles?|RichMedia|XFA)\b/;
+
+async function checkPdf(file: File): Promise<string | null> {
+  if (file.size === 0) return 'That file is empty. Choose your CV again, or email it to us instead.';
+  if (file.size > CV_MAX_BYTES) return 'That PDF is over 5 MB. Compress it, or email it to us instead.';
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const text = new TextDecoder('latin1').decode(bytes);
+  if (!text.startsWith('%PDF-')) return 'That file is not a PDF. Save your CV as a PDF, or email it to us instead.';
+  if (PDF_ACTIVE_CONTENT.test(text)) {
+    return 'That PDF contains scripts or attached files, which we cannot accept. Export it again as a plain PDF, or email it to us instead.';
+  }
+  return null;
+}
+
 const json = (status: number, body: unknown, origin: string | null) =>
   new Response(JSON.stringify(body), {
     status,
@@ -96,9 +140,35 @@ Deno.serve(async (req) => {
     return json(500, { error: 'The form is not configured. Please email us instead.' }, origin);
   }
 
+  /*
+   * TWO BODY SHAPES. Plain JSON, as every form has always sent — and as the
+   * live site keeps sending until a build with the upload ships, so this must
+   * keep accepting it. Or multipart, for an application with a CV attached:
+   * the same JSON in a `payload` part, the file in a `cv` part.
+   *
+   * Size is checked from the header BEFORE the body is read, so an oversized
+   * request is refused without being held in memory.
+   */
+  const declared = Number(req.headers.get('content-length') ?? NaN);
+  if (Number.isFinite(declared) && declared > MAX_REQUEST_BYTES) {
+    return json(413, { error: 'That PDF is over 5 MB. Compress it, or email it to us instead.' }, origin);
+  }
+
   let body: { form?: string; token?: string; data?: Record<string, unknown> };
+  let cvFile: File | null = null;
+  const contentType = req.headers.get('content-type') ?? '';
   try {
-    body = await req.json();
+    if (contentType.startsWith('multipart/form-data')) {
+      if (!Number.isFinite(declared)) {
+        return json(411, { error: 'That upload could not be read. Please try again.' }, origin);
+      }
+      const parts = await req.formData();
+      body = JSON.parse(String(parts.get('payload') ?? ''));
+      const file = parts.get('cv');
+      cvFile = file instanceof File ? file : null;
+    } else {
+      body = await req.json();
+    }
   } catch {
     return json(400, { error: 'Invalid JSON' }, origin);
   }
@@ -106,6 +176,7 @@ Deno.serve(async (req) => {
   const form = String(body.form ?? '');
   const table = TABLE[form];
   if (!table) return json(400, { error: 'Unknown form' }, origin);
+  if (cvFile && form !== 'application') return json(400, { error: 'Unknown form' }, origin);
 
   const token = String(body.token ?? '');
   if (!token) return json(400, { error: 'Please complete the verification and try again.' }, origin);
@@ -159,6 +230,35 @@ Deno.serve(async (req) => {
   if (Object.keys(row).length === 0) {
     return json(400, { error: 'Nothing to submit.' }, origin);
   }
+
+  /* ---------- the CV, if any: check, then store, then point the row at it ---------- */
+  const storage = `${supabaseUrl}/storage/v1/object/${CV_BUCKET}`;
+  const serviceAuth = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+  let storedCv: string | null = null;
+  if (cvFile) {
+    const problem = await checkPdf(cvFile);
+    if (problem) return json(400, { error: problem }, origin);
+
+    const path = `${new Date().getUTCFullYear()}/${crypto.randomUUID()}.pdf`;
+    const up = await fetch(`${storage}/${path}`, {
+      method: 'POST',
+      headers: { ...serviceAuth, 'Content-Type': 'application/pdf', 'x-upsert': 'false' },
+      body: cvFile,
+    });
+    if (!up.ok) {
+      console.error(`cv upload failed: ${up.status} ${await up.text()}`);
+      return json(502, { error: 'Your CV could not be uploaded just now. Try again shortly, or email it to us instead.' }, origin);
+    }
+    storedCv = path;
+    row.cv_file = path;
+  }
+
+  /* An application that never lands must not leave its CV behind. */
+  const discardCv = async () => {
+    if (!storedCv) return;
+    const del = await fetch(`${storage}/${storedCv}`, { method: 'DELETE', headers: serviceAuth });
+    if (!del.ok) console.error(`orphaned cv ${storedCv} could not be deleted: ${del.status}`);
+  };
 
   /* ---------- insert as the service role ---------- */
   const res = await fetch(`${supabaseUrl}/rest/v1/${table}`, {
@@ -222,6 +322,7 @@ Deno.serve(async (req) => {
       } catch { /* non-JSON body — keep the generic message */ }
     }
     console.error(`insert into ${table} failed: ${res.status} ${text}`);
+    await discardCv();
     return json(res.status === 429 ? 429 : 400, { error: message }, origin);
   }
 
