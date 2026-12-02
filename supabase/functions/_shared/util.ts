@@ -421,7 +421,9 @@ export function allowedOrigin(req: Request): string | null {
 export const corsHeaders = (origin: string | null): Record<string, string> => ({
   'Access-Control-Allow-Origin': origin ?? 'null',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type',
+  /* x-turnstile-token: `submit` reads the captcha token from this header so it
+     can verify BEFORE reading a request body that may carry a 5 MB file. */
+  'Access-Control-Allow-Headers': 'content-type, x-turnstile-token',
   'Access-Control-Max-Age': '86400',
   Vary: 'Origin',
 });

@@ -68,7 +68,7 @@ const TABLE: Record<string, string> = {
 };
 
 /* ------------------------------------------------------------------
- * CV UPLOADS — an application may carry ONE PDF, and only through here.
+ * CV UPLOADS — an application may carry ONE file, and only through here.
  *
  * Why here and not a browser-to-bucket upload: a bucket the browser can write
  * to needs a key the browser holds, and every key in the bundle is public. That
@@ -78,37 +78,84 @@ const TABLE: Record<string, string> = {
  * writes to the bucket. One request, because a Turnstile token is single use:
  * a separate "give me an upload slot" call would spend it.
  *
- * What is checked, before a byte is stored:
- *   - size: 1 byte to CV_MAX_BYTES. The bucket enforces the same cap
- *     (schema.sql section 10) — this is the friendly error, that is the wall;
- *   - it IS a PDF: the first bytes are `%PDF-`, whatever the filename says;
- *   - nothing active inside: scripts, launch actions, embedded files. A CV is
- *     opened by the person about to judge the application, so it is the
- *     moderation-email problem again (CLAUDE.md) with a file instead of a link.
- *     Raw-byte matching misses a name hidden in a compressed object stream, so
- *     this is a screen, not a guarantee — the email says to open CVs in the
- *     browser's viewer, which runs no PDF scripts at all.
+ * FOUR FORMATS, recognised by their BYTES — the filename and the browser's
+ * stated type are the applicant's to choose, so neither is believed:
+ *   - PDF    `%PDF-`, and no scripts, launch actions or attached files;
+ *   - DOCX   a zip holding `word/document.xml`, and NO macros (vbaProject),
+ *            ActiveX or embedded objects. That is what separates a .docx from
+ *            the macro-capable .doc/.docm, which are refused outright: they
+ *            are still among the commonest ways malware reaches a company,
+ *            and the reader here is exactly who it would be aimed at;
+ *   - JPG / PNG  their magic numbers. Nothing runs in an image.
+ * A CV is opened by the person about to judge the application, so this is
+ * the moderation-email problem again (CLAUDE.md) with a file instead of a
+ * link. The checks read raw bytes, so a name hidden inside a COMPRESSED part
+ * is missed — a screen, not a guarantee. The careers email says how to open
+ * each kind safely.
  *
- * The path is ours (`<year>/<uuid>.pdf`), never the applicant's filename, and
- * `cv_file` is NOT in FIELDS — a caller who sets it is ignored, so nobody can
- * point an application at somebody else's CV.
+ * Size: 1 byte to CV_MAX_BYTES. The bucket enforces the same cap and the same
+ * four types (schema.sql section 9) — this is the friendly error, that is
+ * the wall.
+ *
+ * The path is ours (`<year>/<uuid>.<ext>`, the extension from what the bytes
+ * ARE), never the applicant's filename, and `cv_file` is NOT in FIELDS — a
+ * caller who sets it is ignored, so nobody can point an application at
+ * somebody else's CV.
  * ------------------------------------------------------------------ */
 const CV_BUCKET = 'cvs';
 const CV_MAX_BYTES = 5 * 1024 * 1024;
 /* Headroom over the file for the other fields and multipart framing. */
 const MAX_REQUEST_BYTES = CV_MAX_BYTES + 256 * 1024;
+/* A form without a file is text: the longest field is a 4,000-character
+   message. 64 KB is generous and stops a JSON body being the cheap way to
+   make this function read megabytes before the captcha is checked. */
+const MAX_JSON_BYTES = 64 * 1024;
+/*
+ * TRANSITION SWITCH — true only while a site build that sends uploads WITHOUT
+ * the x-turnstile-token header may still be live. The function deploys
+ * separately from the site, so it has to accept the old shape until the new
+ * form has shipped, or every CV upload fails in the gap. Set false (and
+ * redeploy) once the build sending the header is on aniwala.com — false is
+ * the secure setting and the one this file should be left in.
+ */
+const ACCEPT_UPLOAD_WITHOUT_TOKEN_HEADER = true;
 const PDF_ACTIVE_CONTENT = /\/(JavaScript|JS|Launch|EmbeddedFiles?|RichMedia|XFA)\b/;
+const DOCX_ACTIVE_CONTENT = /vbaProject\.bin|vbaData\.xml|word\/activeX\/|word\/embeddings\/|oleObject/i;
+const CV_TYPES = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  jpg: 'image/jpeg',
+  png: 'image/png',
+} as const;
+type CvExt = keyof typeof CV_TYPES;
+const WRONG_TYPE =
+  'We can take a PDF, a Word file (.docx), or a JPG or PNG image. Save your CV as one of those, or email it to us instead.';
 
-async function checkPdf(file: File): Promise<string | null> {
-  if (file.size === 0) return 'That file is empty. Choose your CV again, or email it to us instead.';
-  if (file.size > CV_MAX_BYTES) return 'That PDF is over 5 MB. Compress it, or email it to us instead.';
+const startsWith = (b: Uint8Array, sig: number[]) => sig.every((v, i) => b[i] === v);
+
+async function checkCv(file: File): Promise<{ ext: CvExt } | { problem: string }> {
+  if (file.size === 0) return { problem: 'That file is empty. Choose your CV again, or email it to us instead.' };
+  if (file.size > CV_MAX_BYTES) return { problem: 'That file is over 5 MB. Compress it, or email it to us instead.' };
   const bytes = new Uint8Array(await file.arrayBuffer());
   const text = new TextDecoder('latin1').decode(bytes);
-  if (!text.startsWith('%PDF-')) return 'That file is not a PDF. Save your CV as a PDF, or email it to us instead.';
-  if (PDF_ACTIVE_CONTENT.test(text)) {
-    return 'That PDF contains scripts or attached files, which we cannot accept. Export it again as a plain PDF, or email it to us instead.';
+
+  if (text.startsWith('%PDF-')) {
+    if (PDF_ACTIVE_CONTENT.test(text)) {
+      return { problem: 'That PDF contains scripts or attached files, which we cannot accept. Export it again as a plain PDF, or email it to us instead.' };
+    }
+    return { ext: 'pdf' };
   }
-  return null;
+  if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) {
+    /* Zip entry names are stored uncompressed, so they can be read here. */
+    if (!text.includes('word/document.xml') || !text.includes('[Content_Types].xml')) return { problem: WRONG_TYPE };
+    if (DOCX_ACTIVE_CONTENT.test(text)) {
+      return { problem: 'That Word file contains macros or embedded objects, which we cannot accept. Save it as a plain .docx or a PDF, or email it to us instead.' };
+    }
+    return { ext: 'docx' };
+  }
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return { ext: 'jpg' };
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { ext: 'png' };
+  return { problem: WRONG_TYPE };
 }
 
 const json = (status: number, body: unknown, origin: string | null) =>
@@ -141,27 +188,64 @@ Deno.serve(async (req) => {
   }
 
   /*
-   * TWO BODY SHAPES. Plain JSON, as every form has always sent — and as the
-   * live site keeps sending until a build with the upload ships, so this must
-   * keep accepting it. Or multipart, for an application with a CV attached:
-   * the same JSON in a `payload` part, the file in a `cv` part.
+   * TWO BODY SHAPES. Plain JSON for every form without a file. Multipart for
+   * an application with a CV attached: the same JSON in a `payload` part, the
+   * file in a `cv` part.
    *
-   * Size is checked from the header BEFORE the body is read, so an oversized
-   * request is refused without being held in memory.
+   * THE CAPTCHA IS CHECKED BEFORE A MULTIPART BODY IS READ. The token comes
+   * in the `x-turnstile-token` header, so a request that has not solved the
+   * challenge is turned away without this function reading — or anyone
+   * paying for — the 5 MB behind it. A multipart request without the header
+   * is refused outright. JSON bodies are small (capped below) and may still
+   * carry the token inside, which is how the comment and enquiry forms have
+   * always sent it.
+   *
+   * Sizes are checked from the Content-Length header, before reading.
    */
   const declared = Number(req.headers.get('content-length') ?? NaN);
-  if (Number.isFinite(declared) && declared > MAX_REQUEST_BYTES) {
-    return json(413, { error: 'That PDF is over 5 MB. Compress it, or email it to us instead.' }, origin);
+  const contentType = req.headers.get('content-type') ?? '';
+  const isMultipart = contentType.startsWith('multipart/form-data');
+  const headerToken = req.headers.get('x-turnstile-token') ?? '';
+
+  /* A browser always declares the size of a fetch body; a request that does
+     not is a script streaming something it would rather we did not measure. */
+  if (!Number.isFinite(declared)) {
+    return json(411, { error: 'That submission could not be read. Please try again.' }, origin);
+  }
+  if (isMultipart) {
+    if (!headerToken && !ACCEPT_UPLOAD_WITHOUT_TOKEN_HEADER) {
+      return json(400, { error: 'Please complete the verification and try again.' }, origin);
+    }
+    if (declared > MAX_REQUEST_BYTES) {
+      return json(413, { error: 'That file is over 5 MB. Compress it, or email it to us instead.' }, origin);
+    }
+  } else if (Number.isFinite(declared) && declared > MAX_JSON_BYTES) {
+    return json(413, { error: 'That submission is too long. Please shorten it, or email us instead.' }, origin);
+  }
+
+  /* ---------- verify with Cloudflare BEFORE touching the body or the database ---------- */
+  const ip = clientIp(req);
+  /* Success AND the hostname the widget was solved on — see
+     `_shared/turnstile.ts`. Cloudflare being unreachable must not silently
+     become "allowed". A token is single use, so it is verified exactly once:
+     from the header when there is one, otherwise from the JSON body. */
+  const verify = async (token: string): Promise<Response | null> => {
+    if (!token) return json(400, { error: 'Please complete the verification and try again.' }, origin);
+    const verdict = await verifyTurnstile({ token, secret, origin, ip });
+    if (verdict.ok) return null;
+    return verdict.reason === 'unreachable'
+      ? json(503, { error: 'Could not verify you are human just now. Please try again shortly.' }, origin)
+      : json(403, { error: 'That verification did not check out. Please try again.' }, origin);
+  };
+  if (headerToken) {
+    const refused = await verify(headerToken);
+    if (refused) return refused;
   }
 
   let body: { form?: string; token?: string; data?: Record<string, unknown> };
   let cvFile: File | null = null;
-  const contentType = req.headers.get('content-type') ?? '';
   try {
-    if (contentType.startsWith('multipart/form-data')) {
-      if (!Number.isFinite(declared)) {
-        return json(411, { error: 'That upload could not be read. Please try again.' }, origin);
-      }
+    if (isMultipart) {
       const parts = await req.formData();
       body = JSON.parse(String(parts.get('payload') ?? ''));
       const file = parts.get('cv');
@@ -173,25 +257,15 @@ Deno.serve(async (req) => {
     return json(400, { error: 'Invalid JSON' }, origin);
   }
 
+  if (!headerToken) {
+    const refused = await verify(String(body.token ?? ''));
+    if (refused) return refused;
+  }
+
   const form = String(body.form ?? '');
   const table = TABLE[form];
   if (!table) return json(400, { error: 'Unknown form' }, origin);
   if (cvFile && form !== 'application') return json(400, { error: 'Unknown form' }, origin);
-
-  const token = String(body.token ?? '');
-  if (!token) return json(400, { error: 'Please complete the verification and try again.' }, origin);
-
-  /* ---------- verify with Cloudflare BEFORE touching the database ---------- */
-  const ip = clientIp(req);
-  /* Success AND the hostname the widget was solved on — see
-     `_shared/turnstile.ts`. Cloudflare being unreachable must not silently
-     become "allowed". */
-  const verdict = await verifyTurnstile({ token, secret, origin, ip });
-  if (!verdict.ok) {
-    return verdict.reason === 'unreachable'
-      ? json(503, { error: 'Could not verify you are human just now. Please try again shortly.' }, origin)
-      : json(403, { error: 'That verification did not check out. Please try again.' }, origin);
-  }
 
   /* ---------- build the row from the allowlist ONLY ---------- */
   const incoming = (body.data ?? {}) as Record<string, unknown>;
@@ -236,13 +310,13 @@ Deno.serve(async (req) => {
   const serviceAuth = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
   let storedCv: string | null = null;
   if (cvFile) {
-    const problem = await checkPdf(cvFile);
-    if (problem) return json(400, { error: problem }, origin);
+    const verdict = await checkCv(cvFile);
+    if ('problem' in verdict) return json(400, { error: verdict.problem }, origin);
 
-    const path = `${new Date().getUTCFullYear()}/${crypto.randomUUID()}.pdf`;
+    const path = `${new Date().getUTCFullYear()}/${crypto.randomUUID()}.${verdict.ext}`;
     const up = await fetch(`${storage}/${path}`, {
       method: 'POST',
-      headers: { ...serviceAuth, 'Content-Type': 'application/pdf', 'x-upsert': 'false' },
+      headers: { ...serviceAuth, 'Content-Type': CV_TYPES[verdict.ext], 'x-upsert': 'false' },
       body: cvFile,
     });
     if (!up.ok) {

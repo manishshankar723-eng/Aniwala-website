@@ -173,8 +173,13 @@ export async function submitForm(
          the body. */
       const parts = new FormData();
       parts.append('payload', payload);
-      parts.append('cv', file, 'cv.pdf');
+      /* The name is a placeholder: the server names the file from its bytes. */
+      parts.append('cv', file, 'cv');
       body = parts;
+      /* The token rides in a header as well, so `submit` can verify it BEFORE
+         reading a body that may be 5 MB. It stays in `payload` too, for a
+         function deployed before the header existed. */
+      headers['x-turnstile-token'] = token;
     } else {
       headers['Content-Type'] = 'application/json';
     }
