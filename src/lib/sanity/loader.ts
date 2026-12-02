@@ -485,7 +485,7 @@ export const sanityPieces = (): Loader =>
       ...(doc.image ? { image: doc.image } : {}),
       ...(doc.video ? { video: doc.video } : {}),
       kind: doc.kind,
-      client: doc.client,
+      ...(doc.client?.trim() ? { client: doc.client.trim() } : {}),
       year: doc.year,
       tools: doc.tools ?? [],
       ...(doc.caseStudy ? { caseStudy: doc.caseStudy } : {}),

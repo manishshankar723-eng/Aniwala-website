@@ -21,7 +21,8 @@ export interface Piece {
   category: string;
   blurb?: string;
   kind: 'Client project' | 'Studio project';
-  client: string;
+  /** Optional — see PieceCard for what a tile shows with and without it. */
+  client?: string;
   year: number;
   tools: string[];
   tint: string;

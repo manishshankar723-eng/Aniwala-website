@@ -118,10 +118,17 @@ const hasPlayer = video?.kind === 'file';
 
 const category = await categoryBySlug(piece.category);
 
-/* Same rule the case study cards follow: a self-directed piece must never be
-   read as commissioned work, so the client line only appears when there is a
-   client distinct from us. */
+/*
+ * THE NAME ON THE TILE is the Client field, for either kind, and nothing when
+ * it is empty — every name is optional (Ishan's call, 2 December 2026). A
+ * studio project usually carries the studio's own name ("by Aniwala Studios"),
+ * a client project the client's name or "Game studio (NDA)"; either may be left
+ * blank. The BADGE is what stops a self-directed piece reading as
+ * commissioned work, so it is the badge that must stay accurate;
+ * `isStudioProject` styles it gold.
+ */
 const isStudioProject = kind === 'Studio project';
+const byline = client;
 
 ---
 
@@ -241,7 +248,7 @@ const isStudioProject = kind === 'Studio project';
 
     <span class="piece-body">
       <span class="piece-meta">
-        {!isStudioProject && <span>{client}</span>}
+        {byline && <span>{byline}</span>}
         <span>{year}</span>
       </span>
 
@@ -468,11 +475,26 @@ const isStudioProject = kind === 'Studio project';
       transition: none;
     }
   }
-  .piece--linked:hover .piece-img {
-    transform: scale(1.05);
-  }
-  .piece--linked:hover .piece-art {
-    transform: scale(1.06);
+  /*
+   * HOVER: THE PICTURE LEANS IN, THE TILE STAYS PUT.
+   *
+   * These used to hang off `.piece--linked`, a class nothing has carried since
+   * tiles stopped being links, so they never fired. Now any tile's picture
+   * scales a touch on hover and eases back when the pointer leaves — inside
+   * the tile, whose `overflow: hidden` keeps the edges where they are, while
+   * the card itself does not move. Mouse only: `(hover: hover)` keeps a phone
+   * from zooming on the first tap and sticking there. The transition is on
+   * `.piece-img` above, so the zoom out is as smooth as the zoom in.
+   */
+  /* From 700px: below it the words sit under the picture (not on it), and a
+     zoom there would spill the picture over them. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) and (min-width: 700px) {
+    .piece:hover .piece-img {
+      transform: scale(1.05);
+    }
+    .piece:hover .piece-art {
+      transform: scale(1.06);
+    }
   }
   /* The scrim is what makes white type legible over art we do not control.
      It is a separate element rather than a ::after on the tile so it can sit

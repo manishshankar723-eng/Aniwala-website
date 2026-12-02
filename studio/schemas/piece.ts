@@ -183,8 +183,7 @@ export default defineType({
       type: 'string',
       group: 'meta',
       description:
-        'Use the studio own name on a self-directed piece. Only name a real client who has agreed to be named.',
-      validation: (Rule) => Rule.required(),
+        'OPTIONAL — the name shown on the tile beside the year. Studio project: your studio’s name, or leave empty. Client project: the client’s name if they have agreed to be named, a description such as “Game studio (NDA)”, or leave empty. Empty shows no name, just the year.',
     }),
     defineField({
       name: 'year',

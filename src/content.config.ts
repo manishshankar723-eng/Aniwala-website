@@ -520,7 +520,9 @@ const pieces = defineCollection({
         zone writes the first kind; both can also be pasted by hand. */
     video: z.string().optional(),
     kind: z.enum(['Client project', 'Studio project']),
-    client: z.string(),
+    /* Optional: a client project may stay unnamed (NDA), and a studio
+       project shows the studio's own name whatever this says. */
+    client: z.string().optional(),
     year: z.number(),
     tools: z.array(z.string()).default([]),
     /** Slug of a case study, when one has been written. */
