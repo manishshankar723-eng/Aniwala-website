@@ -177,7 +177,8 @@ const docs = Array.from({ length: count }, (_, i) => {
     /* A safe default: claiming a client on a tile nobody has filled in yet is
        the one field here that could become a false statement in public. */
     kind: 'Studio project',
-    client: 'Aniwala Studios',
+    /* No client: the name on a tile is optional and left empty by default
+       (2 December 2026). An editor adds one in the Studio if they want it. */
     year: new Date().getFullYear(),
     tools: [],
     /* The shipped default from the schema. Shown until an image is added, so

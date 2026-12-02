@@ -92,9 +92,11 @@ const attribution = isStudioProject ? sector : `${client} · ${sector}`;
       border-color 0.25s ease,
       transform 0.25s ease;
   }
+  /* The card holds still on hover; only its picture moves (below). The
+     accent border is the "this is a link" cue. Same rule as the portfolio
+     tiles and the homepage work grid (2 December 2026). */
   .case:hover {
     border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-line));
-    transform: translateY(-2px);
   }
 
   .case-link {
@@ -134,9 +136,6 @@ const attribution = isStudioProject ? sector : `${client} · ${sector}`;
       linear-gradient(148deg, hsl(var(--tint) / 0.62), #0b0c10 78%);
     transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .case:hover .case-art {
-    transform: scale(1.05);
-  }
   .case-media-img {
     position: absolute;
     inset: 0;
@@ -145,8 +144,15 @@ const attribution = isStudioProject ? sector : `${client} · ${sector}`;
     object-fit: cover;
     transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .case:hover .case-media-img {
-    transform: scale(1.05);
+  /* The picture leans in inside its frame (`.case-media` clips it); mouse
+     only, so a tap on a phone never leaves it zoomed. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .case:hover .case-media-img {
+      transform: scale(1.05);
+    }
+    .case:hover .case-art {
+      transform: scale(1.05);
+    }
   }
 
   /* --- Body ------------------------------------------------------------ */

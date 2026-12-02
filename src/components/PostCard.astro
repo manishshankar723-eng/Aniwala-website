@@ -79,9 +79,10 @@ const href = `/blog/${post.id}/`;
       border-color 0.25s ease,
       transform 0.25s ease;
   }
+  /* The card holds still on hover; only its picture moves (below). Same rule
+     as the portfolio tiles and the homepage work grid (2 December 2026). */
   .card:hover {
     border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-line));
-    transform: translateY(-2px);
   }
 
   .card-link {
@@ -121,9 +122,6 @@ const href = `/blog/${post.id}/`;
       linear-gradient(150deg, hsl(var(--tint) / 0.6), #0b0c10 78%);
     transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .card:hover .card-media-art {
-    transform: scale(1.05);
-  }
 
   /* Sits on top of the tint, which stays visible until this has loaded and
      shows through if the image ever fails. `object-fit: cover` plus the
@@ -137,8 +135,15 @@ const href = `/blog/${post.id}/`;
     object-fit: cover;
     transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .card:hover .card-media-img {
-    transform: scale(1.05);
+  /* The picture leans in inside its frame (`.card-media` clips it); mouse
+     only, so a tap on a phone never leaves it zoomed. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .card:hover .card-media-img {
+      transform: scale(1.05);
+    }
+    .card:hover .card-media-art {
+      transform: scale(1.05);
+    }
   }
 
 
