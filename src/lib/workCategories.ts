@@ -19,6 +19,8 @@ export interface WorkCategory {
   intro: string;
   /** Longer copy under the gallery, paragraphs split on blank lines. */
   about?: string;
+  /** Justified rows (each picture at its own shape) or the fixed grid. */
+  galleryLayout: 'justified' | 'grid';
   tint: string;
   /** Tile picture, or undefined — the tile falls back to `tint`. */
   image?: SanityImage;

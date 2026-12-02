@@ -801,6 +801,21 @@ export const pieceGridBlock = dataBlock(
       initialValue: false,
     }),
     defineField({
+      name: 'layout',
+      title: 'Gallery layout',
+      type: 'string',
+      options: {
+        list: [
+          { title: 'Justified rows — every picture at its own shape, nothing cropped, rows edge to edge', value: 'justified' },
+          { title: 'Fixed grid — tiles sized by each piece’s Width, pictures by its Fit', value: 'grid' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'justified',
+      description:
+        'Justified is right for most galleries. Fixed grid gives you control of each tile’s width, at the cost of cropping or bands when a picture is not the tile’s shape.',
+    }),
+    defineField({
       name: 'emptyTitle',
       title: 'Empty message — heading',
       type: 'string',

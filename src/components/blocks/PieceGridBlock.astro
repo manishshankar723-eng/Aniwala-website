@@ -26,6 +26,8 @@ interface Props {
     category?: string;
     limit?: number;
     showFilter?: boolean;
+    /** "Gallery layout" in the Studio. Anything but "grid" is justified. */
+    layout?: string;
     linkLabel?: string;
     linkHref?: string;
     emptyTitle?: string;
@@ -36,6 +38,7 @@ interface Props {
 }
 const { block } = Astro.props;
 
+const justified = block.layout !== 'grid';
 const all = await piecesIn(block.category || undefined);
 const pieces = block.limit ? all.slice(0, block.limit) : all;
 
@@ -84,9 +87,9 @@ const hasEmptyState = Boolean(block.emptyTitle);
 
           <h2 class="visually-hidden">{ui.blockWorkHeading}</h2>
 
-          <div class="grid">
+          <div class:list={['grid', justified ? 'grid--justified' : 'grid--fixed']}>
             {pieces.map((piece) => (
-              <PieceCard piece={piece} showCategory={!block.category} />
+              <PieceCard piece={piece} showCategory={!block.category} natural={justified} />
             ))}
           </div>
         </>
@@ -106,21 +109,41 @@ const hasEmptyState = Boolean(block.emptyTitle);
     color: var(--color-ink-muted);
   }
 
-  /* Two columns, not three. The tiles carry a title, a blurb and a tool list
-     on top of the art — at three across on a laptop that stack collapses into
-     an unreadable smudge. The wide modifier gives the grid its rhythm back. */
+  /* A JUSTIFIED GALLERY — rows of one height, each tile as wide as its
+     picture's shape needs, every row edge to edge and nothing cropped. The
+     same layout as a discipline page; the reasoning is written out in
+     src/pages/portfolio/[category].astro. One tile per row below 700px. */
   .grid {
     display: grid;
     gap: 1rem;
     grid-template-columns: 1fr;
   }
+  .grid > :global(*) {
+    min-width: 0;
+  }
   @media (min-width: 700px) {
-    .grid {
+    .grid--justified {
+      display: flex;
+      flex-wrap: wrap;
+      --row-h: clamp(16rem, 24vw, 27rem);
+    }
+    .grid--justified > :global(.piece) {
+      flex: var(--ratio, 1.7778) 1 calc(var(--ratio, 1.7778) * var(--row-h));
+      max-width: calc(var(--ratio, 1.7778) * var(--row-h) * 2.2);
+    }
+  }
+
+  /* The fixed grid — the Studio's other "Gallery layout": two columns, three
+     on very wide screens, with a piece's "wide" setting taking two. Not three
+     on a laptop: the tiles carry a title, a blurb and a tool list on the art,
+     and at three across that stack collapses into a smudge. */
+  @media (min-width: 700px) {
+    .grid--fixed {
       grid-template-columns: repeat(2, 1fr);
     }
   }
   @media (min-width: 1600px) {
-    .grid {
+    .grid--fixed {
       grid-template-columns: repeat(3, 1fr);
     }
   }

@@ -190,6 +190,22 @@ export default defineType({
       validation: (Rule) => Rule.unique(),
     }),
     defineField({
+      name: 'galleryLayout',
+      title: 'Gallery layout',
+      type: 'string',
+      group: 'main',
+      options: {
+        list: [
+          { title: 'Justified rows — every picture at its own shape, nothing cropped, rows edge to edge', value: 'justified' },
+          { title: 'Fixed grid — tiles sized by each piece’s Width, pictures by its Fit', value: 'grid' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'justified',
+      description:
+        'How this discipline’s page lays out its pieces. Justified is right for most work. Fixed grid gives you control of each tile’s width, at the cost of cropping or bands when a picture is not the tile’s shape.',
+    }),
+    defineField({
       name: 'order',
       title: 'Position',
       type: 'number',
