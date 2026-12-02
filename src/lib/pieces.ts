@@ -37,6 +37,8 @@ export interface Piece {
   caseStudy?: string;
   /** `cover` crops to the tile; `contain` fits the whole picture inside it. */
   fit: 'cover' | 'contain';
+  /** This piece's own layout, or `inherit` to follow its gallery. */
+  layoutMode: 'inherit' | 'justified' | 'fixed';
   /** How much of the row this tile takes, in sixths. */
   span: 'third' | 'half' | 'twoThirds' | 'full';
   wide?: boolean;
@@ -166,6 +168,7 @@ const flatten = (entry: CollectionEntry<'pieces'>): Piece => {
     ratio: cover?.asset ? deliveredRatio(cover) : undefined,
     caseStudy: entry.data.caseStudy,
     fit: entry.data.fit,
+    layoutMode: entry.data.layoutMode,
     span: entry.data.span,
     wide: entry.data.wide,
   };
@@ -191,6 +194,29 @@ export async function getPieces(): Promise<Piece[]> {
         a.data.title.localeCompare(b.data.title)
     )
     .map(flatten);
+}
+
+/**
+ * A gallery cut into RUNS: consecutive pieces that share a layout, in order.
+ *
+ * The gallery has a layout (justified or fixed) and a piece may override it.
+ * Pieces next to each other with the same effective layout are drawn in one
+ * container — two adjacent "justified" pieces become one justified row, the
+ * fixed ones before and after keep their grid. Order is never changed; a
+ * gallery whose pieces all inherit is a single run, exactly as before.
+ */
+export function galleryRuns(
+  pieces: Piece[],
+  galleryJustified: boolean
+): Array<{ justified: boolean; pieces: Piece[] }> {
+  const runs: Array<{ justified: boolean; pieces: Piece[] }> = [];
+  for (const p of pieces) {
+    const justified = p.layoutMode === 'inherit' ? galleryJustified : p.layoutMode === 'justified';
+    const last = runs.at(-1);
+    if (last && last.justified === justified) last.pieces.push(p);
+    else runs.push({ justified, pieces: [p] });
+  }
+  return runs;
 }
 
 /** Pieces in one category, or everything when no category is given. */

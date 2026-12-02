@@ -474,7 +474,7 @@ export const sanityPieces = (): Loader =>
     hasBody: false,
     projection: `
       _id, slug, title, "category": category->slug.current, blurb, image, video, kind,
-      client, year, tools, caseStudy, tint, fit, span, wide, order
+      client, year, tools, caseStudy, tint, fit, span, wide, order, layoutMode
     `,
     toData: (doc, isDraft) => ({
       title: doc.title,
@@ -492,6 +492,8 @@ export const sanityPieces = (): Loader =>
          reaching the template as an arbitrary string — `object-fit` takes a
          keyword, and a CMS value is not one until it has been checked. */
       fit: doc.fit === 'contain' ? 'contain' : 'cover',
+      /* Unset or unrecognised = follow the gallery. */
+      layoutMode: doc.layoutMode === 'justified' || doc.layoutMode === 'fixed' ? doc.layoutMode : 'inherit',
       /*
        * The old boolean is the FALLBACK, not a second setting. A document
        * written before `span` existed rendered full-width when `wide` was set

@@ -13,7 +13,7 @@
 import SectionHead from './SectionHead.astro';
 import DisciplineBar from '../DisciplineBar.astro';
 import PieceCard from '../PieceCard.astro';
-import { piecesIn } from '../../lib/pieces';
+import { piecesIn, galleryRuns } from '../../lib/pieces';
 import { getUiCopy } from '../../lib/studio';
 
 const ui = await getUiCopy();
@@ -87,9 +87,14 @@ const hasEmptyState = Boolean(block.emptyTitle);
 
           <h2 class="visually-hidden">{ui.blockWorkHeading}</h2>
 
-          <div class:list={['grid', justified ? 'grid--justified' : 'grid--fixed']}>
-            {pieces.map((piece) => (
-              <PieceCard piece={piece} showCategory={!block.category} natural={justified} />
+          {/* One container per run of same-layout neighbours — see galleryRuns. */}
+          <div class="gallery">
+            {galleryRuns(pieces, justified).map((run) => (
+              <div class:list={['grid', run.justified ? 'grid--justified' : 'grid--fixed']}>
+                {run.pieces.map((piece) => (
+                  <PieceCard piece={piece} showCategory={!block.category} natural={run.justified} />
+                ))}
+              </div>
             ))}
           </div>
         </>
@@ -113,6 +118,11 @@ const hasEmptyState = Boolean(block.emptyTitle);
      picture's shape needs, every row edge to edge and nothing cropped. The
      same layout as a discipline page; the reasoning is written out in
      src/pages/portfolio/[category].astro. One tile per row below 700px. */
+  /* The runs, stacked with the gap the tiles keep inside each one. */
+  .gallery {
+    display: grid;
+    gap: 1rem;
+  }
   .grid {
     display: grid;
     gap: 1rem;

@@ -528,6 +528,8 @@ const pieces = defineCollection({
     tint: z.string().default('210 70% 22%'),
     /* Two keywords and nothing else — this reaches `object-fit`. */
     fit: z.enum(['cover', 'contain']).default('cover'),
+    /* Overrides the gallery's layout for this piece — see lib/pieces.ts galleryRuns. */
+    layoutMode: z.enum(['inherit', 'justified', 'fixed']).default('inherit'),
     /* Sixths of a row. Normalised by the loader, so `wide` is only ever a
        fallback for documents written before this existed. */
     span: z.enum(['third', 'half', 'twoThirds', 'full']).default('half'),

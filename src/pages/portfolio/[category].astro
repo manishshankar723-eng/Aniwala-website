@@ -7,7 +7,7 @@ import PieceCard from '../../components/PieceCard.astro';
 import CtaBand from '../../components/CtaBand.astro';
 import Footer from '../../components/Footer.astro';
 import { getWorkCategories, type WorkCategory } from '../../lib/workCategories';
-import { piecesIn } from '../../lib/pieces';
+import { piecesIn, galleryRuns } from '../../lib/pieces';
 import { servicesBySlugs, type Service } from '../../lib/services';
 import { getUiCopy } from '../../lib/studio';
 import { heroArtwork } from '../../lib/artwork';
@@ -132,9 +132,14 @@ const ogImage = shareCard(category.ogImage, category.image);
 
             <h2 class="visually-hidden">{fill(ui.portfolioWorkHeading, words)}</h2>
 
-            <div class:list={['grid', justified ? 'grid--justified' : 'grid--fixed']}>
-              {pieces.map((piece) => (
-                <PieceCard piece={piece} showCategory={false} natural={justified} />
+            {/* One container per run of same-layout neighbours — see galleryRuns. */}
+            <div class="gallery">
+              {galleryRuns(pieces, justified).map((run) => (
+                <div class:list={['grid', run.justified ? 'grid--justified' : 'grid--fixed']}>
+                  {run.pieces.map((piece) => (
+                    <PieceCard piece={piece} showCategory={false} natural={run.justified} />
+                  ))}
+                </div>
               ))}
             </div>
           </>
@@ -233,6 +238,12 @@ const ogImage = shareCard(category.ogImage, category.image);
    * PieceCard root carries its own component's id. `.grid > .piece` also
    * outranks `.piece--wide`'s flex-basis inside PieceCard.
    */
+  /* The runs, stacked with the same gap the tiles keep inside each one, so a
+     justified row above a fixed grid reads as one gallery, not two. */
+  .gallery {
+    display: grid;
+    gap: 1rem;
+  }
   .grid {
     display: grid;
     grid-template-columns: 1fr;
