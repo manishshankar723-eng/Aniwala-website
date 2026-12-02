@@ -340,6 +340,45 @@ Deno.serve(async (req) => {
       const portfolioLink = link(record.portfolio_url, 'Open the portfolio / reel');
       const cvLink = link(record.cv_url, 'Open the CV');
 
+      /*
+       * AN UPLOADED CV, as a link that DIES IN SEVEN DAYS.
+       *
+       * The `cvs` bucket is private, so the only way in is a signed URL, and
+       * this one expires. An inbox is forwarded, archived and searched; a
+       * permanent link to an applicant's CV in it would outlive both the
+       * hiring decision and the twelve months the careers page promises we
+       * keep anything. After a week the file is still in Supabase Storage for
+       * whoever needs it.
+       *
+       * The path is checked for OUR shape before it is signed — `submit` is
+       * the only writer and it never takes the path from the applicant, but a
+       * signing call is not the place to find out that changed.
+       */
+      let cvFileLink = '';
+      const cvPath = typeof record.cv_file === 'string' ? record.cv_file : '';
+      if (/^\d{4}\/[0-9a-f-]{36}\.pdf$/.test(cvPath)) {
+        try {
+          const base = Deno.env.get('SUPABASE_URL');
+          const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+          const signed = await fetch(`${base}/storage/v1/object/sign/cvs/${cvPath}`, {
+            method: 'POST',
+            headers: { apikey: key!, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ expiresIn: 7 * 24 * 60 * 60 }),
+          });
+          const out = await signed.json();
+          if (signed.ok && typeof out.signedURL === 'string') {
+            cvFileLink = link(`${base}/storage/v1${out.signedURL}`, 'Open the uploaded CV (PDF)');
+          } else {
+            console.error(`cv sign failed: ${signed.status}`);
+          }
+        } catch (e) {
+          console.error(`cv sign failed: ${(e as Error).message}`);
+        }
+        /* Signing failed: say so, rather than silently dropping the CV. */
+        if (!cvFileLink) cvFileLink = 'A CV was uploaded — open it from Supabase Storage, bucket <code>cvs</code>.';
+      }
+      const links = [portfolioLink, cvFileLink, cvLink].filter(Boolean).join(' &middot; ');
+
       mail = {
         to: careers ? [careers] : recipientFor(null),
         // The kind is in the subject line so the two queues are filterable
@@ -362,10 +401,16 @@ Deno.serve(async (req) => {
            </table>
 
            <p style="margin:20px 0 0;font-size:15px">
-             ${portfolioLink}
-             ${portfolioLink && cvLink ? ' &middot; ' : ''}
-             ${cvLink}
+             ${links}
            </p>
+           ${
+             cvFileLink.startsWith('<a')
+               ? `<p style="margin:8px 0 0;font-size:12px;color:#55596a">
+                    The CV link works for seven days. Open it in the browser rather
+                    than downloading it into a desktop PDF reader.
+                  </p>`
+               : ''
+           }
 
            ${
              record.message

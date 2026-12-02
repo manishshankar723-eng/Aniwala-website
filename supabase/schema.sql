@@ -281,9 +281,8 @@ create table if not exists public.applications (
   experience     text check (char_length(experience) <= 60),
   availability   text check (char_length(availability) <= 80),
 
-  -- Links, not files. Accepting uploads would mean a public-insert Storage
-  -- bucket behind an anon key that ships in the JavaScript bundle, which is
-  -- an open door for anyone who finds it. See src/components/ApplyForm.astro.
+  -- Links the applicant typed. An uploaded CV is `cv_file` below, written
+  -- by `submit` only — never a bucket the browser can write to. Section 9.
   portfolio_url  text check (char_length(portfolio_url) <= 500),
   cv_url         text check (char_length(cv_url) <= 500),
 
@@ -298,6 +297,14 @@ create table if not exists public.applications (
 
 comment on table public.applications is
   'Job and open applications. Contains personal data. Anon may INSERT only — never add a SELECT policy.';
+
+-- An uploaded CV: a path in the private `cvs` bucket (section 9), set by the
+-- `submit` function and nothing else. The shape is ours, never a filename the
+-- applicant chose, and the CHECK holds it to that. Cleared by `backup` when
+-- the file is deleted at twelve months.
+alter table public.applications
+  add column if not exists cv_file text
+    check (cv_file ~ '^[0-9]{4}/[0-9a-f-]{36}\.pdf$');
 
 -- The two queues you actually read, newest first.
 create index if not exists applications_kind_created_idx
@@ -1062,6 +1069,40 @@ select grantee, privilege_type
 from information_schema.routine_privileges
 where routine_schema = 'public' and routine_name = 'chat_take'
 order by grantee;
+
+
+-- =====================================================================
+-- 9. CV UPLOADS — the private `cvs` bucket
+-- =====================================================================
+--
+-- The careers form can attach one PDF. It reaches this bucket ONE way: in
+-- the same request as the application, through the Turnstile-verified
+-- `submit` function, which writes with the service role. Nothing else does.
+--
+-- PRIVATE, AND NO POLICIES. `public = false` means no URL serves a file
+-- without a signature, and storage.objects has row level security with no
+-- policy here for anon or authenticated — so neither can list, read, write
+-- or delete. Do not add one. A browser-writable bucket is a free file host
+-- for anyone who reads the page source, and a readable one is every
+-- applicant's CV.
+--
+-- The limits are enforced by Storage itself, as a wall behind the checks in
+-- `submit`: 5 MB, application/pdf only. `submit` also checks the bytes really
+-- are a PDF and refuses scripts and embedded files inside one.
+--
+-- Read access is a SIGNED link, valid seven days, in the careers email (see
+-- `notify`). Files are deleted at twelve months by the daily `backup` run —
+-- the retention the careers FAQ promises.
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cvs', 'cvs', false, 5242880, array['application/pdf'])
+on conflict (id) do update
+  set public = false,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Run alone to check. Expected: one row, cvs | false | 5242880 | {application/pdf}.
+select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'cvs';
 
 
 -- ---------------------------------------------------------------------

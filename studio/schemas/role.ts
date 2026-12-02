@@ -91,6 +91,23 @@ export default defineType({
         'Plain English, and say on-site or remote explicitly — it is the first thing people filter on. E.g. "Wakad, Pune — on-site".',
       validation: (Rule) => Rule.required(),
     }),
+    /*
+     * The Location line above is for PEOPLE; this is for Google for Jobs,
+     * which cannot read "remote" out of a sentence. Ticked, the posting drops
+     * the studio's street address and says work-from-home — otherwise a
+     * remote role is listed as an office job in Pimpri-Chinchwad and shown
+     * only to people searching near Pune. See careers/[slug].astro for why the
+     * country it sends is India even for a role open worldwide.
+     */
+    defineField({
+      name: 'remote',
+      title: 'Fully remote',
+      type: 'boolean',
+      group: 'basics',
+      initialValue: false,
+      description:
+        'Tick when nobody has to come to the studio at all. Tells Google this is a work-from-home role instead of an office job in Pune. Say "Remote" in the Location line too — and say there if it is open worldwide, because Google only accepts a list of countries and this sends India.',
+    }),
 
     defineField({
       name: 'experience',

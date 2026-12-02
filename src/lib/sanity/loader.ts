@@ -354,7 +354,7 @@ export const sanityRoles = (): Loader =>
     type: 'role',
     hasBody: false,
     projection: `
-      _id, slug, title, discipline, kind, location, experience, openings,
+      _id, slug, title, discipline, kind, location, remote, experience, openings,
       posted, closes, salary, tint, summary, about, responsibilities, requirements,
       niceToHave, software, reelNote, seoTitle, seoDescription, ogImage, noindex, canonicalUrl
     `,
@@ -363,6 +363,7 @@ export const sanityRoles = (): Loader =>
       discipline: doc.discipline,
       kind: doc.kind,
       location: doc.location,
+      remote: doc.remote === true,
       experience: doc.experience,
       openings: doc.openings ?? 1,
       posted: doc.posted,

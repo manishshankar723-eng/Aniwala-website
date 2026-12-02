@@ -330,6 +330,8 @@ const roles = defineCollection({
     kind: z.enum(EMPLOYMENT_KINDS),
     /** Human-readable. Say "on-site" or "remote" plainly — people filter on it. */
     location: z.string(),
+    /** Fully remote: the JobPosting says TELECOMMUTE instead of the studio's address. */
+    remote: z.boolean().default(false),
     /** A band, not a number. "2–5 years" is honest; "3 years" is a lie by precision. */
     experience: z.string(),
     /** How many seats. Rendered as "2 openings". */
