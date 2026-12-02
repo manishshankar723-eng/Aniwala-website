@@ -23,8 +23,15 @@ export default defineType({
       type: 'text',
       rows: 4,
       description:
-        'Their words, not a tidied version of them. Two or three sentences reads best; a paragraph gets skimmed.',
-      validation: (Rule) => Rule.required(),
+        'Their words, not a tidied version of them. Two or three sentences reads best; a paragraph gets skimmed. A quote starting [SAMPLE] is a placeholder: overwrite it with what the person actually said, and change the name, role and company to match.',
+      /* The website build refuses a published [SAMPLE] too (content.config.ts)
+         — this is the friendly half, which disables Publish with a reason. */
+      validation: (Rule) =>
+        Rule.required().custom((v: string | undefined) =>
+          v && /^\s*\[sample\]/i.test(v)
+            ? 'This is sample text, not a real testimonial. Replace it with the person’s own words (and their approval) before publishing.'
+            : true
+        ),
     }),
     defineField({
       name: 'name',

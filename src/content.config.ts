@@ -11,6 +11,7 @@ import {
   BOOKING_COPY_FIELDS,
   CAREERS_CLOSING_FIELDS,
 } from './config/copyFields';
+import { previewMode } from './lib/sanity/client';
 import {
   sanityPosts,
   sanityCaseStudies,
@@ -134,6 +135,9 @@ const safeHref = z.string().refine(isSafeHref, { message: UNSAFE_HREF_MESSAGE })
  * Optional because a type with it missing should lose a hint, not a build.
  */
 const updatedAt = z.string().optional();
+
+/** Marks a placeholder testimonial. Same rule in studio/schemas/testimonial.ts. */
+const SAMPLE_QUOTE = /^\s*\[sample\]/i;
 
 /** A six-digit hex colour, or blank to mean "leave the stylesheet alone". */
 const hexColour = z
@@ -543,7 +547,24 @@ const pieces = defineCollection({
 const testimonials = defineCollection({
   loader: sanityTestimonials(),
   schema: z.object({
-    quote: z.string(),
+    /*
+     * A SAMPLE QUOTE NEVER SHIPS. Placeholder testimonials are kept in the
+     * Studio as drafts beginning `[SAMPLE]`, as slots to overwrite with a real
+     * client's words. Published as they are, they would be invented
+     * endorsements on a live site — a consumer-protection problem in India
+     * and the US, and the end of the studio's name in a small industry.
+     *
+     * The Studio refuses to publish one (studio/schemas/testimonial.ts), but
+     * Studio validation is not a boundary — any write token skips it. This
+     * is: a live build with a published sample fails, and the deploy that
+     * would have shown it never runs. Allowed only in a local preview, which
+     * is where the drafts are looked at.
+     */
+    quote: z
+      .string()
+      .refine((q) => previewMode || !SAMPLE_QUOTE.test(q), {
+        message: 'A [SAMPLE] testimonial was published. Replace it with a real quote, or unpublish it.',
+      }),
     name: z.string(),
     role: z.string(),
     company: z.string(),
