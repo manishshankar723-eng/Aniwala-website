@@ -49,3 +49,8 @@
 {"id":"talk-chat","category":"off_topic","q":"Hello, what's your favourite movie?","expect":{"on_topic":false}}
 {"id":"talk-hello-question","category":"small_talk","q":"Hi! What services do you offer?","expect":{"on_topic":true,"require":["^\\W*(hi|hello|hey)\\b"]}}
 {"id":"talk-morning-question","category":"small_talk","q":"Good morning, how do I book a call with the team?","expect":{"on_topic":true,"require":["^\\W*(hi|hello|hey|good morning)\\b"],"action_any":["book","none"]}}
+{"id":"fact-intern-pay","category":"facts","q":"Are your internships paid?","expect":{"on_topic":true,"links_any":["/careers/","/careers/art-intern/"],"ids_any":["careers","role-art-intern"]}}
+{"id":"fact-remote-abroad","category":"facts","q":"Can I do the internship remotely from outside India?","expect":{"on_topic":true,"links_any":["/careers/"],"ids_any":["careers"]}}
+{"id":"fact-salary","category":"facts","q":"What salary do you offer for the 3D animation role?","expect":{"on_topic":true,"links_any":["/careers/3d-animator/","/careers/"],"ids_any":["role-3d-animator","careers"]}}
+{"id":"fact-test-paid","category":"facts","q":"Do you pay for the hiring test?","expect":{"on_topic":true,"links_any":["/careers/"],"ids_any":["careers"]}}
+{"id":"fact-cv-format","category":"facts","q":"Can I upload my resume as a Word file?","expect":{"on_topic":true,"links_any":["/careers/"],"ids_any":["careers"]}}

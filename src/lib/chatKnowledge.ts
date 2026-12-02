@@ -166,7 +166,11 @@ export async function buildChatKnowledge(): Promise<KnowledgeFile> {
       title: d.title,
       url: `/careers/${r.id}/`,
       summary: d.summary,
-      keywords: keywords(d.title, d.discipline, d.kind, d.location, d.software, 'job', 'hiring', 'apply'),
+      /* The slug as words too ("3d animator"). Titles get reworded — this one
+         became "3D Animation Intern" and "animator" vanished from every field
+         the retrieval reads — but the URL is stable, and it is how the role
+         was first named. */
+      keywords: keywords(d.title, r.id.replace(/-/g, ' '), d.discipline, d.kind, d.location, d.software, 'job', 'hiring', 'apply'),
       body: join(
         d.about,
         facts([
@@ -200,7 +204,17 @@ export async function buildChatKnowledge(): Promise<KnowledgeFile> {
     summary: roles.length
       ? `Open roles and how applying works. ${roles.length} open now.`
       : 'How applying works. No roles are open right now; open applications are welcome.',
-    keywords: keywords('careers', 'jobs', 'hiring', 'apply', 'internship', 'work with us', 'open application'),
+    /* The questions people ask about a job are about pay, where, and what to
+       send, and the answers live in this concept's FAQs. FEW words, on purpose:
+       retrieval is BM25F, which normalises the keyword field by its length,
+       so every word added here dilutes the rest — a longer list made "Are you
+       hiring?" lose this concept to the role pages. "remotely" is listed as
+       well as "remote" because the tokenizer only strips a plural -s. Tested
+       against evals/chat (retrieval-only, 29/29) — re-run it if this changes. */
+    keywords: keywords(
+      'careers', 'jobs', 'hiring', 'apply', 'internship', 'work with us', 'open application',
+      'remote', 'remotely', 'salary', 'stipend', 'resume'
+    ),
     body: join(
       list('Open roles', roles.map((r) => `${r.data.title} (${r.data.location}) — /careers/${r.id}/`)),
       roles.length ? '' : 'No roles are open right now. The careers page takes open applications.',
