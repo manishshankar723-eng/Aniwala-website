@@ -118,7 +118,7 @@ const MAX_JSON_BYTES = 64 * 1024;
  * redeploy) once the build sending the header is on aniwala.com — false is
  * the secure setting and the one this file should be left in.
  */
-const ACCEPT_UPLOAD_WITHOUT_TOKEN_HEADER = true;
+const ACCEPT_UPLOAD_WITHOUT_TOKEN_HEADER = false;
 const PDF_ACTIVE_CONTENT = /\/(JavaScript|JS|Launch|EmbeddedFiles?|RichMedia|XFA)\b/;
 const DOCX_ACTIVE_CONTENT = /vbaProject\.bin|vbaData\.xml|word\/activeX\/|word\/embeddings\/|oleObject/i;
 const CV_TYPES = {
