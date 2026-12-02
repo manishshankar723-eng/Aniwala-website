@@ -25,6 +25,7 @@ import {
   REFUSAL,
   buildIndex,
   cleanMessage,
+  greetBack,
   hashAddr,
   mintSession,
   mintVisitor,
@@ -461,9 +462,13 @@ Deno.serve(async (req) => {
     let sent = '';
     const forward = (p: PartialReply) => {
       if (p.onTopic !== true || p.answer === undefined) return;
-      if (p.answer.length > sent.length && p.answer.startsWith(sent)) {
-        emit(p.answer.slice(sent.length));
-        sent = p.answer;
+      /* The greeting rule runs over the stream too, so what is typed out and
+         what replaces it at the end are the same text. Null = still deciding. */
+      const shown = greetBack(question!, p.answer, false);
+      if (shown === null) return;
+      if (shown.length > sent.length && shown.startsWith(sent)) {
+        emit(shown.slice(sent.length));
+        sent = shown;
       }
     };
 
@@ -517,6 +522,7 @@ Deno.serve(async (req) => {
       background(flag(addr, sid!, 'off_topic', question!));
     } else {
       ({ answer, links, action } = final);
+      answer = greetBack(question!, answer, true) ?? answer;
       log.outcome = 'answered';
     }
 

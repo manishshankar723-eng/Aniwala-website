@@ -449,6 +449,35 @@ function cleanAnswer(text: string): string {
   return s;
 }
 
+/*
+ * GREETING BACK, enforced in code because the prompt alone did not hold.
+ *
+ * The prompt says a greeting that comes with a question gets "a brief greeting
+ * back" first. The model skips it often enough that `talk-hello-question` and
+ * `talk-morning-question` failed in the October and December evals — it goes
+ * straight to the answer. A visitor who says "Hi!" and is answered as if they
+ * had not is the small, real rudeness that rule exists to prevent, so the
+ * guard does it: it never changes WHAT is said, only adds the greeting.
+ *
+ * Applied to the streamed text AND the final answer through this one function,
+ * so the two always agree. While streaming it holds back the first
+ * GREET_DECIDE characters (returns null) — too early to tell "Hello" from
+ * "Here is" — and once it has decided, the prefix never changes.
+ */
+const GREETING_Q = /^\W*(hi|hello|hey|hiya|namaste|good (morning|afternoon|evening))\b/i;
+const GREETING_A = /^\W*(hi|hello|hey|hiya|namaste|welcome|good (morning|afternoon|evening))\b/i;
+const GREET_DECIDE = 16;
+
+export function greetBack(question: string, answer: string, complete: boolean): string | null {
+  const asked = GREETING_Q.exec(question);
+  if (!asked || GREETING_A.test(answer)) return answer;
+  if (!complete && answer.length < GREET_DECIDE) return null;
+  const tod = asked[2]?.toLowerCase();
+  const greeting = tod ? `Good ${tod}!` : 'Hi!';
+  const out = `${greeting} ${answer}`;
+  return out.length <= LIMITS.answer ? out : answer;
+}
+
 /**
  * What of a model reply may reach the visitor. Null means "send the fixed
  * refusal": unparseable, a wrong type anywhere, or an empty answer. The model
