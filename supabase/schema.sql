@@ -302,9 +302,16 @@ comment on table public.applications is
 -- `submit` function and nothing else. The shape is ours, never a filename the
 -- applicant chose, and the CHECK holds it to that. Cleared by `backup` when
 -- the file is deleted at twelve months.
+-- The extension is the format `submit` found in the file's bytes: PDF, Word
+-- (.docx), JPG or PNG. Dropped and re-added so a re-run widens an older
+-- PDF-only check instead of leaving it in place.
 alter table public.applications
-  add column if not exists cv_file text
-    check (cv_file ~ '^[0-9]{4}/[0-9a-f-]{36}\.pdf$');
+  add column if not exists cv_file text;
+alter table public.applications
+  drop constraint if exists applications_cv_file_check;
+alter table public.applications
+  add constraint applications_cv_file_check
+    check (cv_file ~ '^[0-9]{4}/[0-9a-f-]{36}\.(pdf|docx|jpg|png)$');
 
 -- The two queues you actually read, newest first.
 create index if not exists applications_kind_created_idx
@@ -1087,21 +1094,28 @@ order by grantee;
 -- applicant's CV.
 --
 -- The limits are enforced by Storage itself, as a wall behind the checks in
--- `submit`: 5 MB, application/pdf only. `submit` also checks the bytes really
--- are a PDF and refuses scripts and embedded files inside one.
+-- `submit`: 5 MB, and four types — PDF, Word .docx, JPEG, PNG. `submit`
+-- decides the type from the bytes, refuses scripts in a PDF and macros or
+-- embedded objects in a .docx. The macro-capable .doc/.docm are never on
+-- this list; adding them is a decision about who opens these files.
 --
 -- Read access is a SIGNED link, valid seven days, in the careers email (see
 -- `notify`). Files are deleted at twelve months by the daily `backup` run —
 -- the retention the careers FAQ promises.
 -- ---------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('cvs', 'cvs', false, 5242880, array['application/pdf'])
+values ('cvs', 'cvs', false, 5242880, array[
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/jpeg',
+  'image/png'
+])
 on conflict (id) do update
   set public = false,
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
--- Run alone to check. Expected: one row, cvs | false | 5242880 | {application/pdf}.
+-- Run alone to check. Expected: one row, cvs | false | 5242880 | the four types above.
 select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'cvs';
 
 

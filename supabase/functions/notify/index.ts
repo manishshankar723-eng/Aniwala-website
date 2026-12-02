@@ -356,7 +356,9 @@ Deno.serve(async (req) => {
        */
       let cvFileLink = '';
       const cvPath = typeof record.cv_file === 'string' ? record.cv_file : '';
-      if (/^\d{4}\/[0-9a-f-]{36}\.pdf$/.test(cvPath)) {
+      const cvExt = /^\d{4}\/[0-9a-f-]{36}\.(pdf|docx|jpg|png)$/.exec(cvPath)?.[1];
+      const cvKind = { pdf: 'PDF', docx: 'Word', jpg: 'image', png: 'image' }[cvExt ?? ''] ?? '';
+      if (cvExt) {
         try {
           const base = Deno.env.get('SUPABASE_URL');
           const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -367,7 +369,7 @@ Deno.serve(async (req) => {
           });
           const out = await signed.json();
           if (signed.ok && typeof out.signedURL === 'string') {
-            cvFileLink = link(`${base}/storage/v1${out.signedURL}`, 'Open the uploaded CV (PDF)');
+            cvFileLink = link(`${base}/storage/v1${out.signedURL}`, `Open the uploaded CV (${cvKind})`);
           } else {
             console.error(`cv sign failed: ${signed.status}`);
           }
@@ -406,8 +408,13 @@ Deno.serve(async (req) => {
            ${
              cvFileLink.startsWith('<a')
                ? `<p style="margin:8px 0 0;font-size:12px;color:#55596a">
-                    The CV link works for seven days. Open it in the browser rather
-                    than downloading it into a desktop PDF reader.
+                    The CV link works for seven days. ${
+                      cvExt === 'docx'
+                        ? 'It is a Word file, checked for macros on upload; if Word offers Protected View, keep it on.'
+                        : cvExt === 'pdf'
+                          ? 'Open it in the browser rather than downloading it into a desktop PDF reader.'
+                          : 'It opens in the browser.'
+                    }
                   </p>`
                : ''
            }
