@@ -328,7 +328,7 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
              focus ring is drawn on the box. Once a file is chosen the box
              becomes a file card with Replace and Remove. -->
         <div class="ap-field ap-field--wide">
-          <span class="ap-label" id="ap-cvfile-label">{copy.applyCvFileLabel}</span>
+          <span class="visually-hidden" id="ap-cvfile-label">{copy.applyCvFileLabel}</span>
           <div class="ap-drop" id="ap-drop">
             <input
               type="file"
@@ -743,7 +743,7 @@ const reelNotes = Object.fromEntries(openRoles.map((r) => [r.slug, r.reelNote]))
       if (draft.hadCv && !chosenCv()) {
         const hint = $('ap-cvfile-hint');
         if (hint) {
-          hint.textContent = 'Attach your CV again — a file cannot be kept when you leave the page.';
+          hint.textContent = 'Attach your CV or resume again — a file cannot be kept when you leave the page.';
           hint.classList.add('is-reminder');
         }
       }
