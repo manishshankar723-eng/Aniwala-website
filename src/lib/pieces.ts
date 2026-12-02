@@ -29,6 +29,9 @@ export interface Piece {
   image?: string;
   srcset?: string;
   imageAlt?: string;
+  /** Width ÷ height of the image as served (crop applied). The tile takes
+      this shape, so the picture fills it with nothing cut. */
+  ratio?: number;
   /** How to play this piece's video, or undefined for a still. */
   video?: PieceVideo;
   caseStudy?: string;
@@ -103,6 +106,27 @@ export function resolveVideo(value: string | undefined): PieceVideo | undefined 
   return { kind: 'stream', src: `https://iframe.videodelivery.net/${id}/iframe` };
 }
 
+/**
+ * The width ÷ height of the picture AS DELIVERED, or undefined.
+ *
+ * A Sanity asset id carries the upload's pixel size (`image-<hash>-1774x887-jpg`),
+ * and the image builder applies the Studio crop to what it serves — so the
+ * shape on screen is the upload's shape with the crop taken off. Getting this
+ * right is the whole point: a tile drawn at exactly this shape shows the image
+ * edge to edge with nothing cut and no bands, which neither `cover` (crops) nor
+ * `contain` (letterboxes) can do inside a tile of some OTHER shape.
+ */
+function deliveredRatio(img: SanityImage | undefined): number | undefined {
+  const m = /-(\d+)x(\d+)-[a-z0-9]+$/i.exec(String((img?.asset as { _ref?: string } | undefined)?._ref ?? ''));
+  if (!m) return undefined;
+  const raw = (img as { crop?: unknown } | undefined)?.crop;
+  const c = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<'top' | 'bottom' | 'left' | 'right', number>>;
+  const side = (v: unknown) => (typeof v === 'number' && v >= 0 && v < 1 ? v : 0);
+  const w = Number(m[1]) * (1 - side(c.left) - side(c.right));
+  const h = Number(m[2]) * (1 - side(c.top) - side(c.bottom));
+  return w > 0 && h > 0 ? w / h : undefined;
+}
+
 const flatten = (entry: CollectionEntry<'pieces'>): Piece => {
   const cover = entry.data.image as (SanityImage & { alt?: string }) | undefined;
 
@@ -139,6 +163,7 @@ const flatten = (entry: CollectionEntry<'pieces'>): Piece => {
       ? imageSrcSet(cover, [480, 768, 1200, 1800, 2400], 92)
       : undefined,
     imageAlt: cover?.alt,
+    ratio: cover?.asset ? deliveredRatio(cover) : undefined,
     caseStudy: entry.data.caseStudy,
     fit: entry.data.fit,
     span: entry.data.span,

@@ -24,11 +24,32 @@ interface Props {
   piece: Piece;
   /** Hide the discipline chip on pages that are already one discipline. */
   showCategory?: boolean;
+  /** Extra classes from the gallery. */
+  class?: string;
+  /**
+   * Draw the tile at the picture's own shape. The gallery decides: true for a
+   * justified gallery (the default), false for the fixed grid, where tiles
+   * are a set height and the piece's Fit setting fits the picture into them.
+   */
+  natural?: boolean;
 }
 
 
-const { piece, showCategory = true } = Astro.props;
-const { title, blurb, kind, client, year, tools, tint, video, image, imageAlt, srcset } = piece;
+const { piece, showCategory = true, class: extraClass, natural: naturalLayout = true } = Astro.props;
+const { title, blurb, kind, client, year, tools, tint, video, image, imageAlt, srcset, ratio } = piece;
+
+/*
+ * THE TILE TAKES THE IMAGE'S SHAPE.
+ *
+ * Every tile used to be one height, with the picture fitted inside it: `cover`
+ * cut it to fit, `contain` shrank it and left bands of tint either side. A
+ * character sheet was cropped through the character, or floated in an empty
+ * box. With the delivered shape known (`ratio`, from the asset id and the
+ * crop), the tile is drawn AT that shape, so the picture fills it edge to edge
+ * and nothing is cut — `fit` stops mattering. A tile without a picture (a bare
+ * video, or nothing yet) keeps the old fixed-height box.
+ */
+const natural = naturalLayout && Boolean(image && ratio);
 
 /*
  * WHICH WIDTH THE BROWSER SHOULD PICK.
@@ -110,9 +131,11 @@ const isStudioProject = kind === 'Studio project';
     piece.wide && 'piece--wide',
     hasPlayer && 'piece--player',
     SPAN_CLASS[piece.span] ?? SPAN_CLASS.half,
-    piece.fit === 'contain' && 'piece--contain',
+    piece.fit === 'contain' && !natural && 'piece--contain',
+    natural && 'piece--natural',
+    extraClass,
   ]}
-  style={`--tint:${tint}`}
+  style={`--tint:${tint}${natural ? `;--ratio:${ratio!.toFixed(4)}` : ''}`}
   data-reveal
 >
   <div class="piece-inner">
@@ -512,9 +535,13 @@ const isStudioProject = kind === 'Studio project';
     color: var(--color-accent-on-dark);
   }
 
+  /* The full width of the tile. A 46ch cap left the right half of a wide tile
+     empty while the 3-line limit below cut the sentence off with "…" — space
+     unused AND words lost. A tile is never wider than a gallery row, so the
+     line length stays readable without a cap of its own. */
   .piece-blurb {
     margin: 0;
-    max-width: 46ch;
+    max-width: none;
     font-size: calc(0.9rem * var(--type-body-scale, 1));
     line-height: 1.55;
     color: rgb(255 255 255 / 0.74);
@@ -525,6 +552,85 @@ const isStudioProject = kind === 'Studio project';
     font-size: calc(0.72rem * var(--type-label-scale, 1));
     letter-spacing: calc(0.015em + var(--type-label-track, 0em));
     color: rgb(255 255 255 / 0.5);
+  }
+
+  /* --- Image-shaped tiles (`piece--natural`) ------------------------------
+     The tile is the picture's own shape, so the picture fills it exactly:
+     nothing cropped, no bands. `align-self: start` because a grid stretches
+     every item in a row to the tallest — which would hang empty space under
+     a wider picture. A row of different shapes ends at slightly different
+     heights instead; that is the honest cost of not cropping anybody's work.
+
+     The text still sits on the picture from 700px up, on the scrim, as the
+     gallery always has. `min-height: auto` lets a long blurb on a very wide,
+     short tile make it taller rather than spill out of the top — the one
+     case where the picture is then cropped a little, and only then. */
+  .piece--natural {
+    align-self: start;
+  }
+  .piece--natural .piece-inner {
+    aspect-ratio: var(--ratio);
+    min-height: auto;
+    height: auto;
+  }
+  .piece--natural .piece-img,
+  .piece--natural .piece-video {
+    object-fit: cover;
+  }
+  @media (min-width: 700px) {
+    .piece--natural.piece--wide .piece-inner {
+      min-height: auto;
+    }
+    /* A short tile has less room for words; three lines of blurb, not ten. */
+    .piece--natural .piece-blurb {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  }
+
+  /*
+   * PHONES: THE WORDS GO UNDER THE PICTURE.
+   *
+   * On a phone the tile is the width of the screen and the text was most of
+   * its height, so a title and four lines of blurb sat across the middle of
+   * the work on a dark scrim — the picture was the backdrop to a paragraph.
+   * Here the picture is drawn at its own shape across the top, uncovered, and
+   * the words follow it on the card's own surface, in the theme's colours
+   * (white type would vanish on a light card). The badges stay on the
+   * picture's top corner, where they cover nothing that matters.
+   */
+  @media (max-width: 699px) {
+    .piece--natural .piece-inner {
+      aspect-ratio: auto;
+      justify-content: flex-start;
+      padding: calc(100% / var(--ratio) + 1.1rem) 1.15rem 1.25rem;
+    }
+    .piece--natural .piece-img,
+    .piece--natural .piece-video,
+    .piece--natural .piece-art {
+      inset: 0 0 auto 0;
+      height: auto;
+      aspect-ratio: var(--ratio);
+    }
+    .piece--natural .piece-scrim {
+      display: none;
+    }
+    .piece--natural .piece-title {
+      color: var(--color-ink);
+    }
+    .piece--natural .piece-meta,
+    .piece--natural .piece-tools {
+      color: var(--color-ink-faint);
+    }
+    .piece--natural .piece-blurb {
+      color: var(--color-ink-muted);
+    }
+    /* The player's bar sits on the picture, not on the words below it. */
+    .piece--natural.piece--player .piece-body {
+      padding-bottom: 0;
+    }
   }
 
   .piece-more {

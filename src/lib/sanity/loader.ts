@@ -837,7 +837,7 @@ export const sanityWorkCategories = (): Loader =>
     type: 'workCategory',
     hasBody: false,
     projection: `
-      _id, slug, title, shortName, blurb, intro, about, tint, image, video, order,
+      _id, slug, title, shortName, blurb, intro, about, tint, image, video, order, galleryLayout,
       "services": services[]->slug.current, seoTitle, seoDescription, ogImage, noindex, canonicalUrl
     `,
     toData: (doc, isDraft) => ({
@@ -846,6 +846,9 @@ export const sanityWorkCategories = (): Loader =>
       blurb: doc.blurb,
       intro: doc.intro,
       ...(doc.about?.trim() ? { about: doc.about } : {}),
+      /* Anything but an explicit "grid" is the default, so an unset or
+         misspelt value can never break the page. */
+      galleryLayout: doc.galleryLayout === 'grid' ? 'grid' : 'justified',
       tint: doc.tint,
       /* Optional. Omitted rather than null — see the note on the service
          hero above. */

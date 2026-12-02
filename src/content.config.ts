@@ -1091,6 +1091,8 @@ const workCategories = defineCollection({
        exactly as before. Plain text, paragraphs split on blank lines, set with
        textContent — never markup (see the CSP note in CLAUDE.md). */
     about: z.string().max(3000).optional(),
+    /* How the discipline page lays out its pieces — see PieceCard. */
+    galleryLayout: z.enum(['justified', 'grid']).default('justified'),
     tint: z.string(),
     /* The tile picture. Optional, on the discipline for the same reason the
        service hero is on the service — see there. */

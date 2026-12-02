@@ -68,6 +68,10 @@ const about = (category.about ?? '')
   .map((p) => p.trim())
   .filter(Boolean);
 
+/* Chosen per discipline in the Studio ("Gallery layout"). Justified unless set
+   to the fixed grid. */
+const justified = category.galleryLayout !== 'grid';
+
 const ownCount = pieces.filter((p) => p.kind === 'Studio project').length;
 const allOwn = pieces.length > 0 && ownCount === pieces.length;
 
@@ -128,9 +132,9 @@ const ogImage = shareCard(category.ogImage, category.image);
 
             <h2 class="visually-hidden">{fill(ui.portfolioWorkHeading, words)}</h2>
 
-            <div class="grid">
+            <div class:list={['grid', justified ? 'grid--justified' : 'grid--fixed']}>
               {pieces.map((piece) => (
-                <PieceCard piece={piece} showCategory={false} />
+                <PieceCard piece={piece} showCategory={false} natural={justified} />
               ))}
             </div>
           </>
@@ -204,82 +208,80 @@ const ogImage = shareCard(category.ogImage, category.image);
   }
 
   /*
-    A GALLERY, not a card grid — two big stills across, and a piece marked
-    "wide" taking a row to itself. That alternation is what gives a wall of
-    work its rhythm; three small equal tiles read as a catalogue.
-
-    Wrapping flex rather than fixed columns, for the reason the panels
-    elsewhere use it: a discipline with one published piece is the normal
-    case here, not the edge case, and a lone card holding a third of the row
-    with the rest of a wide screen empty beside it is the thing this page
-    looked like before. A flex line holds only real pieces and grows them to
-    fill it, so one piece is a full-width still and two split the row.
-  */
-  /*
-   * SIX COLUMNS, because three and two have to live in the same grid.
+   * A JUSTIFIED GALLERY: every tile in a row is the same height, and each
+   * tile's WIDTH comes from its picture's shape.
    *
-   * A tile used to be wide or not, which is two widths — so a gallery could be
-   * rows of three or rows of two and never both: at three columns a "wide"
-   * tile takes two and the row still has three slots. Six divides by both, so
-   * a third is two columns, a half is three, and a row is whatever adds up.
+   * This replaced a six-column grid of thirds and halves (2 December 2026).
+   * Once tiles took their image's real shape — so nothing was cropped and no
+   * bands showed — a fixed grid could not hold them: a tall portrait at half
+   * width ran three times the height of the sheet beside it and left a hole
+   * the size of a tile. Fixed columns can have uncropped pictures or full rows,
+   * never both. A justified row has both, which is why ArtStation and Behance
+   * lay work out this way.
    *
-   * Nothing forces a row to add up. One that does not leaves a gap at the end,
-   * which is visible and fixable — better than a layout engine silently
-   * reflowing somebody's composition.
+   * How: each tile's flex-basis is its ratio × a target row height, and its
+   * flex-grow is its ratio, so a line grows all its tiles by the same factor
+   * and they stay one height while the line fills edge to edge. The cap stops
+   * a lone tile on the last line (above all a portrait) being blown up to the
+   * full width and a metre tall; it can leave a little space on that one line.
    *
-   * `minmax(0, 1fr)`, never a bare `1fr`: a track's default minimum is `auto`,
-   * so one long unbroken word in a title can push a column past its share.
+   * The Studio's per-piece Width setting does not apply here as a result —
+   * the picture's shape decides. Below 700px it is one tile per row, with the
+   * words under the picture (PieceCard).
+   *
+   * `:global(.piece)`, not `*`: Astro scopes selectors to this file, and a
+   * PieceCard root carries its own component's id. `.grid > .piece` also
+   * outranks `.piece--wide`'s flex-basis inside PieceCard.
    */
   .grid {
     display: grid;
     grid-template-columns: 1fr;
     gap: 1rem;
   }
-  /* `:global`, and it is not optional. Astro scopes every element in a
-     selector to the file it is written in, so a bare `.grid > *` compiles to
-     `> *[data-astro-cid-thispage]` — and a PieceCard's root carries its OWN
-     component's id, not this page's. */
   .grid > :global(*) {
     min-width: 0;
   }
-
-  /*
-   * BETWEEN 900 AND 1200 EVERYTHING COLLAPSES TO HALVES AND FULLS. Three
-   * across on a laptop puts a tile under 350px, which is too small to judge a
-   * render on — and judging the render is the only thing this page is for. The
-   * composition is a wide-screen idea; narrower screens get the legible
-   * version of it.
-   *
-   * These beat `.piece--wide` from PieceCard on specificity (0,2,0 against
-   * 0,1,0), which is what lets that class keep meaning what it means on the
-   * portfolio index without meaning it here.
-   */
-  @media (min-width: 900px) {
-    .grid {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+  @media (min-width: 700px) {
+    .grid--justified {
+      display: flex;
+      flex-wrap: wrap;
+      --row-h: clamp(16rem, 24vw, 27rem);
     }
-    .grid > :global(.piece--span-third),
-    .grid > :global(.piece--span-half) {
-      grid-column: span 3;
-    }
-    .grid > :global(.piece--span-two-thirds),
-    .grid > :global(.piece--span-full) {
-      grid-column: span 6;
+    .grid--justified > :global(.piece) {
+      flex: var(--ratio, 1.7778) 1 calc(var(--ratio, 1.7778) * var(--row-h));
+      max-width: calc(var(--ratio, 1.7778) * var(--row-h) * 2.2);
     }
   }
 
-  @media (min-width: 1200px) {
-    .grid > :global(.piece--span-third) {
-      grid-column: span 2;
+  /*
+   * THE FIXED GRID — the layout before the justified one, kept as the Studio's
+   * second "Gallery layout" choice. Six columns so thirds and halves share a
+   * grid: a third is two, a half is three, two-thirds four, full six — each
+   * piece's Width setting. Between 900 and 1200 everything is a half or a
+   * full, because a third of a laptop is too small to judge a render on.
+   * Nothing forces a row to add up; a row that does not leaves a gap, which
+   * is the editor's to fix by changing a Width. Tiles here are a set height and
+   * the piece's Fit setting fits the picture into them.
+   */
+  @media (min-width: 900px) {
+    .grid--fixed {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
     }
-    .grid > :global(.piece--span-half) {
+    .grid--fixed > :global(.piece--span-third),
+    .grid--fixed > :global(.piece--span-half) {
       grid-column: span 3;
     }
-    .grid > :global(.piece--span-two-thirds) {
-      grid-column: span 4;
-    }
-    .grid > :global(.piece--span-full) {
+    .grid--fixed > :global(.piece--span-two-thirds),
+    .grid--fixed > :global(.piece--span-full) {
       grid-column: span 6;
+    }
+  }
+  @media (min-width: 1200px) {
+    .grid--fixed > :global(.piece--span-third) {
+      grid-column: span 2;
+    }
+    .grid--fixed > :global(.piece--span-two-thirds) {
+      grid-column: span 4;
     }
   }
 
@@ -298,6 +300,42 @@ const ogImage = shareCard(category.ogImage, category.image);
   }
   .about p:last-child {
     margin-bottom: 0;
+  }
+
+  /*
+   * TWO COLUMNS ON A WIDE SCREEN, not one long line.
+   *
+   * One 68ch column left the right half of a 1900px section empty, and the
+   * answer is not to let the lines run the full width — past ~75 characters
+   * the eye loses its place on the way back. So the opening paragraph becomes
+   * a statement in the left column, larger and in full ink, and the detail
+   * runs down the right at a normal measure. The section is used edge to edge
+   * and every line stays readable. Below 1000px it is one column, as before.
+   */
+  @media (min-width: 1000px) {
+    .about {
+      max-width: none;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      column-gap: clamp(2.5rem, 5vw, 5.5rem);
+      align-items: start;
+    }
+    .about p:first-child {
+      grid-column: 1;
+      grid-row: 1 / span 20;
+      margin: 0;
+      font-size: calc(clamp(1.25rem, 1.6vw, 1.55rem) * var(--type-body-scale, 1));
+      line-height: 1.5;
+      letter-spacing: -0.005em;
+    }
+    .about p:not(:first-child) {
+      grid-column: 2;
+    }
+    /* A single paragraph has nothing to sit beside; keep it one readable column. */
+    .about p:only-child {
+      grid-column: 1 / -1;
+      max-width: 68ch;
+    }
   }
 
   /* --- Related services -------------------------------------------------- */
