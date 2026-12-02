@@ -13,7 +13,7 @@ import {
 } from '../../lib/caseStudies';
 import { getUiCopy } from '../../lib/studio';
 import { heroArtwork } from '../../lib/artwork';
-import { shareCard, ogImageUrl } from '../../lib/sanity/client';
+import { shareCard, ogImageUrl, imageUrl, imageSrcSet } from '../../lib/sanity/client';
 import { ldJson } from '../../lib/copy';
 
 export async function getStaticPaths() {
@@ -39,6 +39,17 @@ const related = await getRelatedCaseStudies(study);
 const linkedServices = await servicesFor(study);
 
 const isStudioProject = kind === 'Studio project';
+
+/* The cover, shown AS the work right under the title — not only as the dimmed
+   band behind it. A case study about a picture should open on the picture. */
+const showcase = cover?.asset
+  ? {
+      src: imageUrl(cover, 1800, 90),
+      srcset: imageSrcSet(cover, [768, 1200, 1800, 2400], 90),
+      full: imageUrl(cover, 2400, 90),
+      alt: cover.alt ?? '',
+    }
+  : null;
 
 const ui = await getUiCopy();
 
@@ -98,10 +109,17 @@ const caseSchema = {
       ]}
     />
 
-    {/* Said once, at the top, before anything below can be misread. */}
-    {
-      isStudioProject && (
-        <section class="section section--intro">
+    {/*
+      ONE INTRO BAND, not three sections. The note, the showcase image, the
+      facts and the figures each used to be (or sit in) a full section with
+      its own 3–7.5rem of padding top and bottom, which stacked into ~300px of
+      empty space before the first sentence. They are one section now, spaced
+      by `.intro-stack`'s gap.
+    */}
+    <section class="section section--intro intro-stack" id="facts">
+      {/* Said once, at the top, before anything below can be misread. */}
+      {
+        isStudioProject && (
           <p class="own-note" data-reveal>
             {/* The measure is capped on this span, not on the box. The box
                 runs the full width so it lines up with the facts grid under
@@ -111,12 +129,24 @@ const caseSchema = {
               <strong>{ui.caseOwnNoteLead}</strong> {ui.caseOwnNoteBody}
             </span>
           </p>
-        </section>
-      )
-    }
+        )
+      }
 
-    <!-- FACTS — what a producer scans for before reading a word of the body. -->
-    <section class="section section--intro" id="facts">
+      {
+        showcase && (
+          <a class="showcase" href={showcase.full} target="_blank" rel="noopener" aria-label={`Open full size: ${showcase.alt}`} data-reveal>
+            <img
+              src={showcase.src}
+              srcset={showcase.srcset}
+              sizes="(min-width: 1400px) 1320px, 100vw"
+              alt={showcase.alt}
+              decoding="async"
+            />
+          </a>
+        )
+      }
+
+      <!-- FACTS — what a producer scans for before reading a word of the body. -->
       <dl class="facts" data-reveal>
         {
           facts.map((f) => (
@@ -142,7 +172,7 @@ const caseSchema = {
       }
     </section>
 
-    <article class="section">
+    <article class="section case-body">
       <div class="body-grid">
         <div class="body-main">
           {/* .prose is global — <Content /> emits unscoped HTML. */}
@@ -307,6 +337,87 @@ const caseSchema = {
     font-size: calc(0.72rem * var(--type-label-scale, 1));
     letter-spacing: calc(0.015em + var(--type-label-track, 0em));
     color: var(--color-ink-faint);
+  }
+
+  /* --- Intro band + showcase -------------------------------------------- */
+  .intro-stack {
+    display: grid;
+    gap: clamp(1.5rem, 3vw, 2.25rem);
+  }
+  .intro-stack .figures {
+    margin-top: 0;
+  }
+  .showcase {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 0.9rem;
+    background: var(--color-surface);
+    cursor: zoom-in;
+  }
+  .showcase img {
+    display: block;
+    width: 100%;
+    height: auto;
+    /* A tall cover would otherwise run several screens; it is letterboxed on
+       the surface colour instead, never cropped. */
+    max-height: 85vh;
+    object-fit: contain;
+  }
+  .showcase::after {
+    content: '⤢';
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    color: #fff;
+    background: rgb(0 0 0 / 0.55);
+    backdrop-filter: blur(6px);
+  }
+  .showcase:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  /*
+   * THE BODY: words at a reading measure, pictures at the column's width.
+   *
+   * `.prose` caps everything at 68ch, which is right for sentences and wrong
+   * for a picture: a character board drawn at text width loses its labels,
+   * and a small crop sat at the left edge with the rest of the row empty.
+   * Here the cap moves to the text children, the pictures take the full
+   * column, and each sits centred in a framed panel — so a narrow crop reads
+   * as a deliberate plate, not as a gap. Case studies only; the blog keeps
+   * the plain prose.
+   */
+  .case-body {
+    padding-top: clamp(1rem, 3vw, 2.5rem);
+  }
+  .case-body :global(.prose) {
+    max-width: none;
+  }
+  .case-body :global(.prose > :not(figure):not(.zoom)) {
+    max-width: 68ch;
+  }
+  .case-body :global(.prose .zoom) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: clamp(0.75rem, 2vw, 1.5rem);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 0.8rem;
+  }
+  .case-body :global(.prose .zoom img) {
+    width: auto;
+    max-width: 100%;
+    max-height: min(78vh, 46rem);
+    border-radius: 0.4rem;
   }
 
   /* --- Body + rail ------------------------------------------------------ */

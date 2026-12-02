@@ -251,6 +251,8 @@ function sanityLoader(options: {
           continue;
         }
 
+        /* "[TO WRITE …]" / "[ADD IMAGE …]" slots are optional and never drawn —
+           renderBody and toPlainText both drop them (portableText.ts). */
         const blocks = (doc.body ?? []) as never[];
         const { html, headings } = renderBody(blocks);
 
