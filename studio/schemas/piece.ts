@@ -234,6 +234,32 @@ export default defineType({
      * The hotspot tool is the third answer and often the best one: it keeps
      * `cover` and tells the crop what it may not cut.
      */
+    /*
+     * PER-PIECE LAYOUT, so one gallery can mix the two.
+     *
+     * The gallery (a discipline, or a Piece gallery block) sets a layout for
+     * all its pieces; this lets a piece override it. Pieces next to each other
+     * that end up with the same layout are drawn together — two adjacent
+     * "Justified" pieces share a justified row, the "Fixed" ones around them
+     * sit in the fixed grid. So ADJACENCY matters, and Position is how to get it.
+     */
+    defineField({
+      name: 'layoutMode',
+      title: 'Layout',
+      type: 'string',
+      group: 'meta',
+      options: {
+        list: [
+          { title: 'Use the gallery’s setting', value: 'inherit' },
+          { title: 'Justified — at the picture’s own shape, sharing a row of one height', value: 'justified' },
+          { title: 'Fixed — sized by Tile width below, the picture by How the image sits', value: 'fixed' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'inherit',
+      description:
+        'Pieces NEXT TO EACH OTHER with the same layout are grouped: give two pieces neighbouring Positions and set both to Justified to put them in one justified row. Leave it on "Use the gallery’s setting" otherwise.',
+    }),
     defineField({
       name: 'fit',
       title: 'How the image sits',
@@ -247,7 +273,7 @@ export default defineType({
         layout: 'radio',
       },
       description:
-        'Fill is right for most renders. Choose "show the whole image" for a character sheet or turnaround, where cropping through it loses the point \u2014 the tint fills whatever is left around it.',
+        'ONLY USED WHEN THIS PIECE IS LAID OUT FIXED (by Layout above, or by the gallery). Justified tiles take the picture’s own shape, so nothing is cropped either way. Fill is right for most renders. Choose "show the whole image" for a character sheet or turnaround, where cropping through it loses the point \u2014 the tint fills whatever is left around it.',
       initialValue: 'cover',
     }),
     /**
@@ -287,7 +313,7 @@ export default defineType({
         layout: 'radio',
       },
       description:
-        'How much of the row this tile takes on a wide screen. A row is whatever adds up to a full width: three thirds, two halves, or a two-thirds beside a third. Narrower screens simplify to two across and then one.',
+        'ONLY USED WHEN THIS PIECE IS LAID OUT FIXED (by Layout above, or by the gallery). In a justified row the picture’s shape sets the width. How much of the row this tile takes on a wide screen. A row is whatever adds up to a full width: three thirds, two halves, or a two-thirds beside a third. Narrower screens simplify to two across and then one.',
       initialValue: 'half',
     }),
     defineField({
