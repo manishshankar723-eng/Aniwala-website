@@ -16,7 +16,28 @@ on:
       - 'src/lib/chatKnowledge.ts'
       - 'evals/chat/**'
       - 'scripts/eval-chat.mjs'
+  # Run by hand from the Actions tab, optionally narrowed. A pull request
+  # always runs the whole suite; these exist so one area can be checked in
+  # minutes instead of the full ~30.
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Case id prefixes, comma-separated (e.g. fact-intern,fact-cv). Empty = all.'
+        required: false
+        default: ''
+      runs:
+        description: 'Runs per case'
+        required: false
+        default: '3'
+      mode:
+        description: 'selective, full, or empty for both'
+        required: false
+        default: ''
+      show:
+        description: 'Print passing answers too (never held-out ones)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -24,7 +45,10 @@ permissions:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 60, not 30: 56 cases x 2 modes x 3 runs, with backoff when Vertex is
+    # busy, no longer fits in 30 — on 2 December 2026 the full suite was
+    # cancelled at the limit before reaching the careers cases at the end.
+    timeout-minutes: 60
     env:
       SANITY_PROJECT_ID: ${{ secrets.SANITY_PROJECT_ID }}
       SANITY_DATASET: ${{ secrets.SANITY_DATASET }}
@@ -65,6 +89,20 @@ jobs:
       - if: steps.gate.outputs.run == 'true'
         run: npm run build
 
-      - name: Run the model eval (both knowledge modes, three runs each)
+      # The dispatch inputs arrive through env, never interpolated into the
+      # script: `${{ inputs.only }}` inside `run:` would execute whatever was
+      # typed into the box as shell.
+      - name: Run the model eval (both knowledge modes, three runs each, unless narrowed)
         if: steps.gate.outputs.run == 'true'
-        run: npm run eval:chat
+        env:
+          ONLY: ${{ inputs.only }}
+          RUNS: ${{ inputs.runs }}
+          MODE: ${{ inputs.mode }}
+          SHOW: ${{ inputs.show }}
+        run: |
+          set --
+          [ -n "$ONLY" ] && set -- "$@" "--only=$ONLY"
+          [ -n "$RUNS" ] && set -- "$@" "--runs=$RUNS"
+          [ -n "$MODE" ] && set -- "$@" "--mode=$MODE"
+          [ "$SHOW" = "true" ] && set -- "$@" "--show"
+          npm run eval:chat -- "$@"

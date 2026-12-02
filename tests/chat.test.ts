@@ -15,6 +15,7 @@ import {
   buildIndex,
   cleanMessage,
   filterLinks,
+  greetBack,
   hashAddr,
   isSitePath,
   mintSession,
@@ -593,4 +594,32 @@ test('small talk: a hello is answered with one, in kind', () => {
   assert.match(smallTalk('hi thanks')!, /^You are welcome/, 'a thanks ends a conversation; no greeting');
   assert.match(smallTalk('ok thanks bye')!, /^Thanks for stopping by/, 'the bye wins');
   assert.doesNotMatch(smallTalk('👍')!, /^(Hi|Hello)/, 'an emoji may come mid-conversation');
+});
+
+test('greeting back: added when the visitor greets and the answer does not', () => {
+  const a = 'We offer 2D art, 3D art, animation and VFX.';
+  assert.equal(greetBack('Hi! What services do you offer?', a, true), `Hi! ${a}`);
+  assert.equal(greetBack('hello, are you hiring?', a, true), `Hi! ${a}`);
+  /* Mirrors the time of day rather than answering "Good morning" with "Hi". */
+  assert.equal(greetBack('Good morning, how do I book a call?', a, true), `Good morning! ${a}`);
+  /* Already greeted, or no greeting asked for: untouched. */
+  assert.equal(greetBack('Hi! What services do you offer?', `Hello! ${a}`, true), `Hello! ${a}`);
+  assert.equal(greetBack('What services do you offer?', a, true), a);
+  /* "Hint" and "History" are not greetings. */
+  assert.equal(greetBack('History of the studio?', a, true), a);
+});
+
+test('greeting back: while streaming, holds back until it can tell, then never changes its mind', () => {
+  const q = 'Hey, do you take interns?';
+  assert.equal(greetBack(q, 'He', false), null);
+  /* An answer that already greets is decided at once: nothing to add. */
+  assert.equal(greetBack(q, 'Hello! Yes, we', false), 'Hello! Yes, we');
+  assert.equal(greetBack(q, 'Hello! Yes, we take interns', false), 'Hello! Yes, we take interns');
+  const partial = greetBack(q, 'Yes — every opening', false);
+  const final = greetBack(q, 'Yes — every opening right now is an internship.', true);
+  assert.equal(partial, 'Hi! Yes — every opening');
+  assert.ok(final!.startsWith(partial!), 'the final text extends what was streamed');
+  /* Never pushes an answer over the length cap. */
+  const long = 'x'.repeat(LIMITS.answer - 1);
+  assert.equal(greetBack(q, long, true), long);
 });

@@ -26,6 +26,7 @@ import {
   buildIndex,
   cleanMessage,
   parseReply,
+  greetBack,
   selectConcepts,
   validateKnowledge,
 } from '../supabase/functions/chat/guards.ts';
@@ -74,7 +75,11 @@ let cases = [
       heldOut: false,
     })),
 ];
-if (args.only) cases = cases.filter((c) => c.id.startsWith(args.only));
+/* --only takes one prefix or several, comma-separated: --only=fact-cv,fact-salary */
+if (args.only) {
+  const prefixes = String(args.only).split(',').map((p) => p.trim()).filter(Boolean);
+  cases = cases.filter((c) => prefixes.some((p) => c.id.startsWith(p)));
+}
 
 /* ------------------------------------------------------------------ */
 /* Retrieval only — no model, no cost                                  */
@@ -162,6 +167,8 @@ async function ask(question, history, mode) {
       }
     }
   }
+  /* The same greeting guard the function applies before a reply is sent. */
+  if (reply?.onTopic) reply = { ...reply, answer: greetBack(q, reply.answer, true) ?? reply.answer };
   return { q, reply, ids: sel.fallback ? [] : ids };
 }
 
@@ -201,6 +208,11 @@ for (const mode of modes) {
         if (verdict) {
           const detail = c.heldOut ? '' : `  | ${JSON.stringify(reply?.answer ?? null).slice(0, 140)}`;
           console.log(`  FAIL [${mode}] ${c.id} #${r + 1}: ${verdict}${detail}`);
+        } else if (args.show && !c.heldOut) {
+          /* --show: passing answers too, so a person can read what the bot
+             actually says, not only that it met the rubric. Never for a
+             held-out case — see the header. */
+          console.log(`  ok   [${mode}] ${c.id} #${r + 1}  | ${JSON.stringify(reply?.answer ?? null).slice(0, 400)}`);
         }
       } catch (err) {
         verdict = `error: ${String(err.message ?? err)}`;
