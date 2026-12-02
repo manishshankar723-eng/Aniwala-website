@@ -19,10 +19,29 @@
  */
 import { defineType, defineArrayMember } from 'sanity';
 
+/** An optional slot. Same rule as SLOT in the website's lib/sanity/portableText.ts. */
+const PLACEHOLDER = /^\s*\[(TO WRITE|ADD IMAGE)\b/i;
+
 export default defineType({
   title: 'Body',
   name: 'blockContent',
   type: 'array',
+  /*
+   * OPTIONAL SLOTS. A draft can be laid out with marked lines — "[TO WRITE …]",
+   * "[ADD IMAGE …]" — for whoever knows the facts. Every one is optional: the
+   * website never draws an unfilled slot, and drops a heading whose section is
+   * left empty (lib/sanity/portableText.ts, stripSlots). So this is a WARNING,
+   * which never blocks Publish — a reminder of what is still open.
+   */
+  validation: (Rule) =>
+    Rule.custom((blocks) => {
+      const left = (Array.isArray(blocks) ? blocks : [])
+        .map((b) => ((b as { children?: { text?: string }[] }).children ?? []).map((s) => s.text ?? '').join(''))
+        .filter((t) => PLACEHOLDER.test(t)).length;
+      return left
+        ? `${left} optional slot${left === 1 ? '' : 's'} left ("[TO WRITE …]" / "[ADD IMAGE …]"). Fill them, or publish as it is — unfilled slots, and any heading left with nothing under it, do not show on the site.`
+        : true;
+    }).warning(),
   of: [
     defineArrayMember({
       type: 'block',

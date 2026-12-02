@@ -86,8 +86,41 @@ export function extractHeadings(blocks: PTBlock[] = []): Heading[] {
  * frontmatter keys and syntax characters. Feeding it prose only makes the
  * estimate slightly more accurate than it used to be, not less.
  */
+/*
+ * OPTIONAL SLOTS. A draft can carry lines like "[ADD IMAGE — the first face
+ * sketch …]" or "[TO WRITE — why the direction changed]": prompts for whoever
+ * knows the facts. Every one is optional. An unfilled slot is simply not
+ * drawn, and a heading whose section is left with nothing in it is dropped
+ * with it — so leaving any slot empty closes the page up as if the section
+ * had never been planned, rather than showing a heading over a gap.
+ *
+ * Applied to the rendered body, the table of contents and the plain text
+ * (reading time) alike, so the three always describe the same page.
+ */
+const SLOT = /^\s*\[(TO WRITE|ADD IMAGE)\b/i;
+const HEADING_LEVEL: Record<string, number> = { h2: 2, h3: 3, h4: 4 };
+
+export function stripSlots(blocks: PTBlock[] = []): PTBlock[] {
+  const kept = blocks.filter((b) => !(b._type === 'block' && SLOT.test(blockText(b))));
+  /* Walk backwards: a heading survives only if something that is not a
+     heading of the same or a higher level follows it before its section ends.
+     Backwards, so a sub-heading emptied first lets its parent see the gap. */
+  const out: PTBlock[] = [];
+  for (let i = kept.length - 1; i >= 0; i--) {
+    const b = kept[i];
+    const level = b._type === 'block' ? HEADING_LEVEL[b.style ?? ''] : undefined;
+    if (level) {
+      const next = out[0];
+      const nextLevel = next && next._type === 'block' ? HEADING_LEVEL[next.style ?? ''] : undefined;
+      if (!next || (nextLevel !== undefined && nextLevel <= level)) continue;
+    }
+    out.unshift(b);
+  }
+  return out;
+}
+
 export function toPlainText(blocks: PTBlock[] = []): string {
-  return blocks
+  return stripSlots(blocks)
     .filter((block) => block._type === 'block')
     .map(blockText)
     .join('\n\n');
@@ -166,10 +199,21 @@ function components(headingIds: string[]): PortableTextComponents {
         const src = imageUrl(image, 1200);
         if (!src) return '';
 
+        /*
+         * SELECT TO OPEN FULL SIZE. A body image is drawn at the text column's
+         * width, which is too small to read a character board or a breakdown
+         * sheet — labels, callouts, small panels — above all on a phone. The
+         * link opens the same image (crop applied) at up to 2400px in a new
+         * tab, where it can be zoomed. The href is built here from the asset,
+         * never taken from the CMS as a URL, so it is always cdn.sanity.io.
+         */
+        const full = imageUrl(image, 2400, 90);
+        const label = image.alt ? `Open full size: ${image.alt}` : 'Open image full size';
         const img =
+          `<a class="zoom" href="${esc(full)}" target="_blank" rel="noopener" aria-label="${esc(label)}">` +
           `<img src="${esc(src)}" srcset="${esc(imageSrcSet(image))}"` +
           ` sizes="(min-width: 900px) 800px, 100vw"` +
-          ` alt="${esc(image.alt ?? '')}" loading="lazy" decoding="async">`;
+          ` alt="${esc(image.alt ?? '')}" loading="lazy" decoding="async"></a>`;
 
         return image.caption
           ? `<figure>${img}<figcaption>${esc(image.caption)}</figcaption></figure>`
@@ -192,7 +236,8 @@ function components(headingIds: string[]): PortableTextComponents {
  * Headings are slugged once, then handed to the serializers as a queue — see
  * the note on `components` for why that matters.
  */
-export function renderBody(blocks: PTBlock[] = []): { html: string; headings: Heading[] } {
+export function renderBody(raw: PTBlock[] = []): { html: string; headings: Heading[] } {
+  const blocks = stripSlots(raw);
   const headings = extractHeadings(blocks);
   const html = toHTML(blocks as never, {
     components: components(headings.map((h) => h.slug)),
