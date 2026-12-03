@@ -101,6 +101,29 @@ export default defineType({
       options: { layout: 'tags' },
     }),
 
+    /*
+     * Which service pages this post appears on, in their "Keep reading" row.
+     *
+     * Those rows are the only links into the blog from outside it, and the
+     * service pages are where buyers land, so this is the field that decides
+     * whether a post is found. A REFERENCE rather than the free-text slugs
+     * case studies use: a picker cannot be misspelt, and renaming a service
+     * cannot detach the posts filed under it. The site reads the slug
+     * through it (`lib/sanity/loader.ts`).
+     *
+     * Optional. A service with nothing filed under it still shows the newest
+     * posts, so leaving this empty never empties a page.
+     */
+    defineField({
+      name: 'services',
+      title: 'Services',
+      type: 'array',
+      of: [{ type: 'reference', to: [{ type: 'service' }] }],
+      description:
+        'The service pages this post should be suggested on, under "Keep reading". Pick the ones a buyer of that service would want to read it — usually one or two.',
+      validation: (Rule) => Rule.unique(),
+    }),
+
     defineField({
       name: 'cover',
       title: 'Cover image',

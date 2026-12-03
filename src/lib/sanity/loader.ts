@@ -280,7 +280,8 @@ export const sanityPosts = (): Loader =>
     projection: `
       _id, slug, title, description, pubDate, updatedDate,
       "category": category->title, "categorySlug": category->slug.current,
-      tags, author, tint, cover, body, seoTitle, seoDescription, ogImage, noindex, canonicalUrl
+      tags, author, tint, cover, body, seoTitle, seoDescription, ogImage, noindex, canonicalUrl,
+      "services": services[]->slug.current
     `,
     toData: (doc, isDraft) => ({
       title: doc.title,
@@ -297,6 +298,10 @@ export const sanityPosts = (): Loader =>
       category: doc.category,
       categorySlug: doc.categorySlug,
       tags: doc.tags ?? [],
+      /* Service SLUGS, dereferenced from references. A reference to a
+         deleted or unpublished service comes back null, and is dropped here
+         rather than becoming a section that points nowhere. */
+      services: (doc.services ?? []).filter(Boolean),
       /* Blank means "the studio", and the template fills in the studio's
          name from `uiCopy` — the one place it is written down. A literal
          default here was a second copy of it that a rename would not reach. */
