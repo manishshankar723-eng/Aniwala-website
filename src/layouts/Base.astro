@@ -723,7 +723,11 @@ const ogImage = ogImageProp ?? new URL('/og-default.jpg', Astro.site).href;
 
     <script>
       import { initMotion, teardownMotion } from '../lib/motion';
-      import { initVideo, teardownVideo } from '../lib/video';
+      import { initVideo, teardownVideo, primeEarly } from '../lib/video';
+
+      /* Once per full load, before `load`: lets the homepage hero start
+         fetching behind the curtain. See `primeEarly` in lib/video.ts. */
+      primeEarly();
 
       /**
        * On a first load behind the curtain, hold the reveals until it lifts.
