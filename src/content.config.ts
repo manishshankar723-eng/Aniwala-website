@@ -233,6 +233,9 @@ const blog = defineCollection({
        link nobody would notice until they shared one. */
     categorySlug: z.string().min(1),
     tags: z.array(z.string()).default([]),
+    /** Slugs of the services this post supports. Puts it in the "keep
+        reading" row on those service pages — see `getPostsForService`. */
+    services: z.array(z.string()).default([]),
     /* Blank is normal and means "the studio". `blog/[slug].astro` renders
        `ui.siteName` for it, so the studio's name lives in exactly one place
        and a rename in the Studio reaches every post that never named a

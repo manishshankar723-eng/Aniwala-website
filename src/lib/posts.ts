@@ -38,6 +38,27 @@ export async function getRelatedPosts(post: Post, limit = 3): Promise<Post[]> {
 }
 
 /**
+ * The "keep reading" row on a service page: posts filed under that service
+ * first, newest first, then the newest of the rest to fill the row.
+ *
+ * WHY THIS EXISTS. Until it did, nothing outside the blog linked to a single
+ * post — not the homepage, not one service page. A page that nothing links
+ * to is the page a crawler gets to last, and the posts are the part of the
+ * site that answers the questions a buyer is searching for. The services
+ * are where those buyers land.
+ *
+ * The fill matters as much as the match. It means a service nobody has filed
+ * a post under yet — including a seventh created in the Studio tomorrow —
+ * still gets a full row instead of an empty section.
+ */
+export async function getPostsForService(slug: string, limit = 3): Promise<Post[]> {
+  const posts = await getPosts();
+  const filed = posts.filter((p) => p.data.services.includes(slug));
+  const rest = posts.filter((p) => !p.data.services.includes(slug));
+  return [...filed, ...rest].slice(0, limit);
+}
+
+/**
  * Reading time from the raw Markdown body.
  *
  * 200 wpm is the usual figure for considered non-fiction. Counted rather than

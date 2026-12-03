@@ -10,7 +10,9 @@ import Faq from '../../components/Faq.astro';
 import ProcessFlow from '../../components/ProcessFlow.astro';
 import CtaBand from '../../components/CtaBand.astro';
 import Footer from '../../components/Footer.astro';
+import PostCard from '../../components/PostCard.astro';
 import { getServices, servicesBySlugs, type Service } from '../../lib/services';
+import { getPostsForService } from '../../lib/posts';
 
 /**
  * One page per service document. Publishing a service adds a route here —
@@ -32,6 +34,10 @@ const { service } = Astro.props;
 /** Cross-links. Filtered, so a typo in `related` drops the card rather than
     rendering an undefined one. */
 const related = await servicesBySlugs(service.related);
+
+/* The blog's "keep reading" row, led by posts filed under this service.
+   The only links into the blog from outside it — see `getPostsForService`. */
+const reading = await getPostsForService(service.slug);
 
 const ui = await getUiCopy();
 
@@ -206,6 +212,28 @@ const modifiedTime = latest(service.updatedAt, await faqsUpdatedAt(`service:${se
         </div>
       </div>
     </section>
+
+    <!-- READING — the posts that answer this discipline's questions. Same
+         copy and cards as the row under a blog post, so it reads as the
+         blog's own section wherever it appears. -->
+    {
+      reading.length > 0 && (
+        <section class="section section--bordered" id="reading">
+          <div class="section-head" data-reveal>
+            <p class="section-eyebrow">{ui.postRelatedEyebrow}</p>
+            <h2 class="section-title">{ui.postRelatedTitle}</h2>
+            <a href="/blog/" class="section-link">
+              {ui.postRelatedLink} <span aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+          <div class="reading">
+            {reading.map((p) => (
+              <PostCard post={p} terse />
+            ))}
+          </div>
+        </section>
+      )
+    }
 
     <!-- RELATED — most briefs cross a discipline boundary somewhere. -->
     {
@@ -385,6 +413,19 @@ const modifiedTime = latest(service.updatedAt, await faqsUpdatedAt(`service:${se
     flex-shrink: 0;
     margin-top: 0.28rem;
     color: var(--color-accent);
+  }
+
+  /* --- Reading ---------------------------------------------------------- */
+  /* The same grid as the "keep reading" row under a blog post. */
+  .reading {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 700px) {
+    .reading {
+      grid-template-columns: repeat(3, 1fr);
+    }
   }
 
   /* --- Related ---------------------------------------------------------- */
