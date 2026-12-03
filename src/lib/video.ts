@@ -675,6 +675,7 @@ export function initVideo() {
  * a client-side swap `load` has long fired, so the ordinary path covers it.
  */
 export function primeEarly() {
+  announceHero();
   if (!quick()) return;
   for (const v of document.querySelectorAll<HTMLVideoElement>(`${SELECTOR}[data-video-early]`)) {
     if (early.has(v) || sourced.has(v)) continue;
@@ -691,6 +692,56 @@ export function primeEarly() {
       still.addEventListener('error', go, { once: true });
     }
   }
+}
+
+/**
+ * Resolves when the homepage hero is ON SCREEN AND MOVING — what the
+ * first-load curtain in Loader.astro waits for, so it lifts onto the video
+ * rather than onto its still with the video arriving a beat later.
+ *
+ * Resolves AT ONCE whenever the hero is not going to play, because the
+ * curtain must never sit out its ceiling waiting for something that was
+ * refused: no early hero on this page, a connection `thrifty()` turns away,
+ * reduced motion, or a hero already scrolled off screen (a reload restoring a
+ * scroll position — the viewport gate would hold it paused). A load error
+ * resolves it too. The curtain's own ceiling bounds everything else, so a
+ * stalled CDN still costs at most what it always could.
+ *
+ * `data-ready` is the signal, not `playing`: `fadeIn` sets it two painted
+ * frames after there is a picture, which is the moment the still is actually
+ * covered.
+ */
+function heroSettled(): Promise<void> {
+  const v = document.querySelector<HTMLVideoElement>(`${SELECTOR}[data-video-early]`);
+  if (!v || thrifty() || reducedQuery?.matches) return Promise.resolve();
+  if (v.getBoundingClientRect().bottom <= 0) return Promise.resolve();
+  if (v.dataset.ready !== undefined) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const done = () => {
+      watch.disconnect();
+      resolve();
+    };
+    const watch = new MutationObserver(() => {
+      if (v.dataset.ready !== undefined) done();
+    });
+    watch.observe(v, { attributes: true, attributeFilter: ['data-ready'] });
+    /* A failed <source> fires `error` on the source element, not the video,
+       and it does not bubble — so listen in the capture phase on the video. */
+    v.addEventListener('error', done, { once: true, capture: true });
+  });
+}
+
+/**
+ * Tell the curtain, which deliberately does not import this module (see the
+ * note on `heroMoving` in Loader.astro), when the hero is settled: a flag for
+ * a curtain that asks later, an event for one already waiting.
+ */
+function announceHero() {
+  void heroSettled().then(() => {
+    (window as any).__aniwalaHeroSettled = true;
+    window.dispatchEvent(new CustomEvent('aniwala:hero-settled'));
+  });
 }
 
 /**
