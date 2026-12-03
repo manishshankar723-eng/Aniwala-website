@@ -38,6 +38,20 @@ const { eyebrow, headline, sub, src: rawSrc, poster } = Astro.props;
 const src = isSafeMediaSrc(rawSrc) ? rawSrc!.trim() : undefined;
 
 /**
+ * The video host, to open a connection to while the page is still parsing.
+ *
+ * The loop's first request goes to a different origin from the page (the R2
+ * bucket), and its DNS, TCP and TLS round trips were all paid AFTER the
+ * request was finally made — on a phone that is several hundred milliseconds
+ * of a still standing in for the video. `preconnect` pays them up front, in
+ * parallel with everything else, and costs one idle socket if it goes unused.
+ * No `crossorigin`: a `<video>` without that attribute fetches in no-cors
+ * mode, and a credentialed preconnect would open the wrong connection.
+ * Nothing for a same-origin path, which has its connection already.
+ */
+const videoOrigin = src && /^https:\/\//i.test(src) ? new URL(src).origin : undefined;
+
+/**
  * The MIME type, from the extension.
  *
  * `<source>` was hardcoded to `video/mp4`. That is a promise to the browser
@@ -73,6 +87,7 @@ const videoType = (() => {
  */
 ---
 
+{videoOrigin && <link rel="preconnect" href={videoOrigin} />}
 <section class="hero">
   <div class="hero-media">
     {
@@ -109,6 +124,7 @@ const videoType = (() => {
         <video
           class="hero-video"
           data-video="silent"
+          data-video-early
           autoplay
           muted
           loop

@@ -90,6 +90,12 @@ const offscreen = new WeakSet<HTMLVideoElement>();
 const sourced = new WeakSet<HTMLVideoElement>();
 
 /**
+ * Videos allowed to attach BEFORE `load` — the homepage hero, once its still
+ * has arrived. See `primeEarly`.
+ */
+const early = new WeakSet<HTMLVideoElement>();
+
+/**
  * Has the PAGE finished loading? Nothing requests a video byte before it has.
  *
  * THIS IS THE FIX FOR "the site takes forever to show anything on a phone",
@@ -172,6 +178,22 @@ function thrifty(): boolean {
 }
 
 /**
+ * A connection fast enough that the hero's first frame lands inside the
+ * curtain — the only case where starting it early is free. See the numbers on
+ * `primeEarly`. `downlink` is the browser's estimate in Mbps and `rtt` its
+ * round trip in ms, both measured rather than declared, like `effectiveType`
+ * above. No API (Safari, Firefox) is NOT quick: an unknown connection keeps
+ * the old order, which is never worse than before.
+ */
+type Measured = Connection & { downlink?: number; rtt?: number };
+
+function quick(): boolean {
+  const c = (navigator as Navigator & { connection?: Measured }).connection;
+  if (!c || c.saveData || c.downlink == null || c.rtt == null) return false;
+  return c.effectiveType === '4g' && c.downlink >= 3 && c.rtt <= 200;
+}
+
+/**
  * Give the element its source, if it is allowed one yet.
  *
  * Returns whether the element now has something to play, so `play()` can stop
@@ -197,7 +219,7 @@ function attach(v: HTMLVideoElement, forced = false): boolean {
   }
 
   if (!forced) {
-    if (!pageLoaded()) return false;
+    if (!pageLoaded() && !early.has(v)) return false;
     if (!isPlayer(v) && thrifty()) return false;
   }
 
@@ -608,6 +630,67 @@ export function initVideo() {
   }
 
   sweep();
+}
+
+/**
+ * Start the hero loop while the first-load curtain is still up.
+ *
+ * WHY. Everything else here waits for `load`, and so did the hero — but the
+ * curtain in Loader.astro lifts at about the same moment, so the loop only
+ * began its request as the page was revealed, and the still stood in for it
+ * for a visible beat afterwards. The curtain is a second or so in which the
+ * visitor cannot see anything anyway: the cheapest time there is to fetch the
+ * one thing the curtain lifts to show.
+ *
+ * WHAT IT DOES NOT GIVE UP. The argument in `pageLoaded` above still holds:
+ * the headline and the still come first. So this waits for the still — the
+ * homepage's largest element, `fetchpriority="high"` — before asking for a
+ * single video byte, and only then lets the hero past the `load` gate. The
+ * connection rules in `attach` are untouched: on Data Saver or a slow
+ * connection the hero is refused here exactly as it is after `load`.
+ *
+ * THE COST, measured rather than assumed: a media element still fetching
+ * holds the window `load` event until its first frame, so `load` — and with
+ * it `astro:page-load` and everything booted from it — moves back by the
+ * time that frame takes. The curtain's own 900ms floor hides most of it, and
+ * its 2.2s ceiling bounds it. It is opt-in per element (`data-video-early`)
+ * for that reason, and only the homepage hero asks.
+ *
+ * MEASURED, on a cold homepage load with the 6.2MB loop:
+ *
+ *   4 Mbps / 150ms   video on screen 1.6–2.0s → 1.28s, before the curtain
+ *                    lifts at 1.43s; `load` 0.9s → 1.24s, inside the curtain
+ *                    — so the cost is invisible and the gain is the point.
+ *   1.6 Mbps / 250ms video 3.33s → 2.73s, but `load` 1.95s → 2.70s, while
+ *                    the curtain still lifts at 1.6s — so the header, search
+ *                    and the hero's entrance animation would all start 0.75s
+ *                    later on a page the visitor can already see.
+ *
+ * Hence `quick()`: early only where the connection says it can afford it.
+ * Everywhere else, including Safari, which reports nothing, the hero waits for
+ * `load` exactly as before.
+ *
+ * Runs once per full document load, from Base.astro at module evaluation —
+ * not on `astro:page-load`, which is after `load` and too late to help. After
+ * a client-side swap `load` has long fired, so the ordinary path covers it.
+ */
+export function primeEarly() {
+  if (!quick()) return;
+  for (const v of document.querySelectorAll<HTMLVideoElement>(`${SELECTOR}[data-video-early]`)) {
+    if (early.has(v) || sourced.has(v)) continue;
+    wire(v);
+    const go = () => {
+      early.add(v);
+      if (wants(v)) play(v);
+    };
+    const still = v.parentElement?.querySelector<HTMLImageElement>('img[fetchpriority="high"]');
+    if (!still || still.complete) go();
+    else {
+      still.addEventListener('load', go, { once: true });
+      /* A still that fails is no reason to keep the loop waiting for `load`. */
+      still.addEventListener('error', go, { once: true });
+    }
+  }
 }
 
 /**
