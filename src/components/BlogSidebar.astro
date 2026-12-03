@@ -497,16 +497,24 @@ const blogIndex = allPosts.map((p) => ({
     overflow: hidden;
     padding: 1.75rem 1.5rem;
     border-radius: 0.75rem;
+    /* Lets the card read as a card on the dark theme's ground, which is
+       nearly the same colour as its own darkest corner. */
+    border: 1px solid rgb(255 255 255 / 0.08);
     text-decoration: none;
     min-height: 15rem;
   }
+  /* The studio's palette, not a stock purple: the dark surfaces with a gold
+     glow. It WAS a violet-to-blue gradient that appeared nowhere else on the
+     site. Pinned dark in both themes, like the hero scrim, so its colours are
+     literals rather than theme tokens — only the gold is shared, through
+     --color-accent-on-dark, so a brand-colour change still reaches it. */
   .rail-promo-art {
     position: absolute;
     inset: 0;
     z-index: -1;
     background:
-      radial-gradient(ellipse 90% 70% at 20% 15%, hsl(265 65% 42% / 0.95), transparent 70%),
-      linear-gradient(155deg, hsl(220 70% 32%), hsl(280 60% 22%) 75%);
+      radial-gradient(ellipse 90% 70% at 20% 15%, color-mix(in srgb, var(--color-accent-on-dark) 26%, transparent), transparent 70%),
+      linear-gradient(155deg, #1c1f27, #0b0c10 75%);
     transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .rail-promo:hover .rail-promo-art {
@@ -540,9 +548,10 @@ const blogIndex = allPosts.map((p) => ({
     font-family: var(--font-label);
     font-size: calc(0.72rem * var(--type-label-scale, 1));
     letter-spacing: calc(0.015em + var(--type-label-track, 0em));
-    /* Follows the theme, unlike the hero's gold: this sits on a card that
-       turns pale in light mode, where the dark-theme gold was unreadable. */
-    color: var(--color-accent);
+    /* The card is dark in BOTH themes, so this is the on-dark gold. The
+       theme-following --color-accent turns deep gold in light mode, which is
+       chosen for contrast against cream and nearly vanishes on this card. */
+    color: var(--color-accent-on-dark);
   }
   .rail-promo-cta span {
     display: inline-block;
