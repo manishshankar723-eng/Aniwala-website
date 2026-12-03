@@ -453,9 +453,19 @@ const MARK =
      *                faces win this race comfortably, and a straggler is left
      *                to swap in behind a page the reader already has.
      *
-     * Everything else — images below the fold, the marquee, Turnstile, the
-     * hero video — carries on loading behind a page the visitor can already
-     * read and scroll. Which is the whole point of them being deferred.
+     *   HERO MOVING  on the homepage only, the background video playing —
+     *                `heroMoving` below, fed by `heroSettled` in lib/video.ts. Without it the curtain
+     *                lifted onto the hero's still and the video replaced it a
+     *                beat later, a visible switch on the first thing anybody
+     *                sees. It resolves at once whenever the video will not
+     *                play (Data Saver, a slow connection, reduced motion), so
+     *                it never holds the curtain for something refused, and
+     *                its own deadline (2.2s from navigation start) bounds a
+     *                CDN that is merely slow.
+     *
+     * Everything else — images below the fold, the marquee, Turnstile — carries
+     * on loading behind a page the visitor can already read and scroll. Which
+     * is the whole point of them being deferred.
      */
     const domReady = () =>
       document.readyState === 'loading'
@@ -474,7 +484,38 @@ const MARK =
         new Promise((resolve) => setTimeout(resolve, FONT_GRACE)),
       ]);
 
-    void Promise.all([domReady(), fontsSettled()])
+    /*
+     * The hero, read off a flag and an event rather than imported.
+     *
+     * IMPORTING lib/video.ts HERE IS WHAT NOT TO DO, and it was tried: an
+     * import turns this script from inline into its own module file, so the
+     * curtain cannot start its clock until one more round trip has happened —
+     * which put every curtain on every page about 0.2s later on a 4G phone.
+     * So video.ts announces instead (`announceHero`), and this listens.
+     *
+     * The flag covers video.ts having run first, the listener covers it
+     * running after; either order works. No early hero in the markup means
+     * nothing to wait for. And the wait has its OWN deadline, measured from
+     * the start of navigation rather than from this script, so a video that
+     * is merely slow can never hold the curtain past 2.2s of real time.
+     */
+    const HERO_DEADLINE = 2200;
+    const heroMoving = () => {
+      const w = window as any;
+      if (w.__aniwalaHeroSettled || !document.querySelector('video[data-video-early]')) {
+        return Promise.resolve();
+      }
+      return Promise.race([
+        new Promise<void>((resolve) =>
+          window.addEventListener('aniwala:hero-settled', () => resolve(), { once: true })
+        ),
+        new Promise<void>((resolve) =>
+          setTimeout(resolve, Math.max(0, HERO_DEADLINE - performance.now()))
+        ),
+      ]);
+    };
+
+    void Promise.all([domReady().then(heroMoving), fontsSettled()])
       .catch(() => undefined)
       .then(() => afterMin(finish));
 
